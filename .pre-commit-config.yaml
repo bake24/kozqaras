@@ -1,0 +1,37 @@
+# Установка: uv run pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: forbid-photos-and-data
+        name: Фото и data/ не коммитим
+        language: fail
+        entry: "Фото и данные нельзя коммитить: они живут только в data/ (в .gitignore)."
+        files: '(?i)(\.(jpe?g|heic|heif|webp|dng|tiff?)$|^data/)'
+      - id: forbid-env
+        name: .env не коммитим
+        language: fail
+        entry: ".env содержит ключи. Коммитить можно только .env.example."
+        files: '(^|/)\.env$'
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run ruff check --fix
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run ruff format
+        types: [python]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=2000"]
+      - id: detect-private-key
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md"]

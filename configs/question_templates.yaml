@@ -1,0 +1,266 @@
+# Шаблоны вопросов (задача 2.1). Версия q1, ЧЕРНОВИК до конца пилота 2.2.
+# Единственный источник текстов вопросов: разметка хранит template_id и точную копию
+# трёх текстов, `kab validate` сверяет их с этим файлом, тест сверяет с annotation_guide.md.
+#
+# Правила:
+# - Казахский текст проверить носителем до пилота.
+# - После начала разметки v0 (16 ноября) тексты и id не меняются и не удаляются.
+#   Новая формулировка = новый id, старые строки разметки остаются под старым.
+# - target_langs: один язык = шаблон сам называет язык ответа;
+#   несколько = язык ответа ставит разметчик по тексту на фото.
+# - task_type здесь — тип вопроса. Если на фото ответа не видно, в разметке ставится
+#   task_type=unanswerable, а исходный тип восстанавливается по template_id.
+
+version: q1
+status: draft
+
+templates:
+  # ------------------------------------------------------------ вывески и указатели
+  - id: signs.read_kk
+    category: signs
+    task_type: read_text
+    target_langs: [kk]
+    kk: Қазақ тіліндегі ең ірі жазуды оқы.
+    ru: Прочитай самую крупную надпись на казахском языке.
+    en: Read the largest text written in Kazakh.
+
+  - id: signs.read_ru
+    category: signs
+    task_type: read_text
+    target_langs: [ru]
+    kk: Орыс тіліндегі ең ірі жазуды оқы.
+    ru: Прочитай самую крупную надпись на русском языке.
+    en: Read the largest text written in Russian.
+
+  - id: signs.read_latin
+    category: signs
+    task_type: read_text
+    target_langs: [latin]
+    kk: Латын әріптерімен жазылған ең ірі жазуды оқы.
+    ru: Прочитай самую крупную надпись латинскими буквами.
+    en: Read the largest text written in Latin letters.
+
+  - id: signs.number
+    category: signs
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Тақтайшада қандай нөмір жазылған?
+    ru: Какой номер написан на табличке?
+    en: What number is written on the sign?
+
+  # ------------------------------------------------------------ ценники и чеки
+  - id: prices.price
+    category: prices
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Баға көрсеткіште қандай баға жазылған?
+    ru: Какая цена указана на ценнике?
+    en: What price is shown on the price tag?
+
+  - id: prices.total
+    category: prices
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Чектегі жалпы сома қанша?
+    ru: Какая итоговая сумма на чеке?
+    en: What is the total amount on the receipt?
+
+  - id: prices.item_name
+    category: prices
+    task_type: read_text
+    target_langs: [kk, ru, latin, cyr]
+    kk: Баға көрсеткіште тауар қалай аталады?
+    ru: Как называется товар на ценнике?
+    en: What is the name of the product on the price tag?
+
+  # ------------------------------------------------------------ купюры и монеты
+  - id: money.banknote
+    category: money
+    task_type: identify
+    target_langs: [digits]
+    kk: Бұл банкнотаның номиналы қандай?
+    ru: Какой номинал у этой купюры?
+    en: What is the denomination of this banknote?
+
+  - id: money.coin
+    category: money
+    task_type: identify
+    target_langs: [digits]
+    kk: Бұл монетаның номиналы қандай?
+    ru: Какой номинал у этой монеты?
+    en: What is the denomination of this coin?
+
+  - id: money.sum
+    category: money
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Суретте барлығы қанша ақша бар?
+    ru: Сколько всего денег на фото?
+    en: How much money is in the photo in total?
+
+  # ------------------------------------------------------------ упаковки
+  - id: packages.name
+    category: packages
+    task_type: identify
+    target_langs: [kk, ru, latin, cyr]
+    kk: Қаптамада қандай атау жазылған?
+    ru: Какое название написано на упаковке?
+    en: What product name is written on the package?
+
+  - id: packages.dosage
+    category: packages
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Қаптамада қандай доза көрсетілген?
+    ru: Какая дозировка указана на упаковке?
+    en: What dosage is stated on the package?
+
+  - id: packages.expiry
+    category: packages
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Бұл тауар қай күнге дейін жарамды?
+    ru: До какой даты годен этот товар?
+    en: What is the expiry date of this product?
+
+  - id: packages.amount
+    category: packages
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Қаптамада қандай салмақ немесе көлем көрсетілген?
+    ru: Какой вес или объём указан на упаковке?
+    en: What weight or volume is stated on the package?
+
+  # ------------------------------------------------------------ транспорт
+  - id: transport.route
+    category: transport
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Бұл көліктің маршрут нөмірі қандай?
+    ru: Какой номер маршрута у этого транспорта?
+    en: What is the route number of this vehicle?
+
+  - id: transport.destination
+    category: transport
+    task_type: identify
+    target_langs: [kk, ru, latin, cyr]
+    kk: Маршрут тақтайшасында қандай соңғы аялдама көрсетілген?
+    ru: Какая конечная остановка указана на табличке маршрута?
+    en: What final stop is shown on the route sign?
+
+  - id: transport.read_kk
+    category: transport
+    task_type: read_text
+    target_langs: [kk]
+    kk: Таблодағы немесе көрсеткіштегі қазақ тіліндегі жазуды оқы.
+    ru: Прочитай надпись на казахском языке на табло или указателе.
+    en: Read the text in Kazakh on the display board or sign.
+
+  - id: transport.read_ru
+    category: transport
+    task_type: read_text
+    target_langs: [ru]
+    kk: Таблодағы немесе көрсеткіштегі орыс тіліндегі жазуды оқы.
+    ru: Прочитай надпись на русском языке на табло или указателе.
+    en: Read the text in Russian on the display board or sign.
+
+  # ------------------------------------------------------------ терминалы и оплата (16 ноября)
+  - id: payment.amount
+    category: payment
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Терминал экранында қандай сома көрсетілген?
+    ru: Какая сумма указана на экране терминала?
+    en: What amount is shown on the terminal screen?
+
+  - id: payment.provider
+    category: payment
+    task_type: identify
+    target_langs: [kk, ru, latin, cyr]
+    kk: Бұл қай банктің немесе қызметтің терминалы?
+    ru: Терминал какого банка или сервиса на фото?
+    en: Which bank or service does this terminal belong to?
+
+  - id: payment.read_kk
+    category: payment
+    task_type: read_text
+    target_langs: [kk]
+    kk: Экрандағы қазақ тіліндегі жазуды оқы.
+    ru: Прочитай надпись на казахском языке на экране.
+    en: Read the text in Kazakh on the screen.
+
+  - id: payment.read_ru
+    category: payment
+    task_type: read_text
+    target_langs: [ru]
+    kk: Экрандағы орыс тіліндегі жазуды оқы.
+    ru: Прочитай надпись на русском языке на экране.
+    en: Read the text in Russian on the screen.
+
+  # ------------------------------------------------------------ доступная среда (16 ноября)
+  # yes_no: ответ yes или no, target_langs [none]. Спрашивать и там, где ответ «нет»,
+  # иначе модель, всегда отвечающая «да», получит 100%.
+  - id: access.ramp
+    category: access
+    task_type: yes_no
+    target_langs: [none]
+    kk: Суретте пандус бар ма?
+    ru: Есть ли на фото пандус?
+    en: Is there a ramp in the photo?
+
+  - id: access.steps
+    category: access
+    task_type: yes_no
+    target_langs: [none]
+    kk: Суретте баспалдақ бар ма?
+    ru: Есть ли на фото ступени?
+    en: Are there steps in the photo?
+
+  - id: access.tactile
+    category: access
+    task_type: yes_no
+    target_langs: [none]
+    kk: Суретте зағиптарға арналған бедерлі жол бар ма?
+    ru: Есть ли на фото тактильная дорожка для незрячих?
+    en: Is there a tactile paving path for blind people in the photo?
+
+  - id: access.crossing
+    category: access
+    task_type: yes_no
+    target_langs: [none]
+    kk: Суретте жаяу жүргіншілер өткелі бар ма?
+    ru: Есть ли на фото пешеходный переход?
+    en: Is there a pedestrian crossing in the photo?
+
+  # ------------------------------------------------------------ устройства и экраны (16 ноября)
+  - id: devices.read_kk
+    category: devices
+    task_type: read_text
+    target_langs: [kk]
+    kk: Құрылғының экранындағы немесе жапсырмасындағы қазақ тіліндегі жазуды оқы.
+    ru: Прочитай надпись на казахском языке на экране или наклейке устройства.
+    en: Read the text in Kazakh on the device's screen or label.
+
+  - id: devices.read_ru
+    category: devices
+    task_type: read_text
+    target_langs: [ru]
+    kk: Құрылғының экранындағы немесе жапсырмасындағы орыс тіліндегі жазуды оқы.
+    ru: Прочитай надпись на русском языке на экране или наклейке устройства.
+    en: Read the text in Russian on the device's screen or label.
+
+  - id: devices.number
+    category: devices
+    task_type: extract_value
+    target_langs: [digits]
+    kk: Құрылғының экранында қандай сан көрсетілген?
+    ru: Какое число показано на экране устройства?
+    en: What number is shown on the device's screen?
+
+  - id: devices.brand
+    category: devices
+    task_type: identify
+    target_langs: [latin, cyr, kk, ru]
+    kk: Құрылғыда қандай марка жазылған?
+    ru: Какая марка написана на устройстве?
+    en: What brand name is written on the device?

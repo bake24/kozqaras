@@ -1,0 +1,186 @@
+# Реестр моделей (docs/PLAN.md, этап 3).
+#
+# Правила:
+# - model_id облачных моделей записывается В ДЕНЬ ПРОГОНА: актуальный флагман
+#   провайдера. Без model_id раннер откажется запускаться.
+# - ID открытых моделей сверить с карточкой на HuggingFace перед прогоном.
+# - Для v1 все модели прогоняются заново в одну неделю, цифры v0 и v1 не смешиваются.
+# - base_url облачных совместимых точек входа сверить с документацией (задача 3.2).
+
+defaults:
+  temperature: 0
+  max_tokens: 128
+  seed: 0
+  max_image_side: 2048   # 3.3, решение 23 ноября: длинная сторона фото для всех моделей (kab/images.py)
+
+models:
+  # ---------------------------------------------------------------- облачные
+  # Через OpenRouter (решение 23 ноября): один ключ OPENROUTER_API_KEY, платные эндпоинты.
+  # provider: провайдер закреплён (order + allow_fallbacks: false), данные не собираются
+  # (data_collection: deny, zdr: true), неподдержанный параметр = ошибка, а не тихий пропуск
+  # (require_parameters). ID и цены сверены с openrouter.ai/api/v1/models 23 ноября.
+  # Размышление у GPT-6.2 и Gemini 4 не выключается (reasoning.mandatory): минимальный
+  # effort и запас max_tokens, потому что размышление тратит тот же лимит. GPT-6.2 не
+  # принимает temperature: null, в отчёт как отклонение от «температура 0 у всех».
+  # est_usd_per_request — по usage.cost пробы на 1 фото 4284×5712 → 2048 px (3.3, 23 ноября):
+  # sol 3.7k токенов $0.0095, Gemini 1.1k $0.0024, Qwen3-VL 3.1k $0.0008; astra ≈ 4× sol.
+  # Без уменьшения GPT-6.2 брал ~28.8k токенов ($0.072 sol, $0.29 astra за запрос).
+  # Провайдер: прямые openai и google-ai-studio не проходят zdr, поэтому azure и google-vertex/global
+  # (те же цены, проверено /models/<id>/endpoints).
+  - key: gpt-6.2-astra
+    group: cloud
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model_id: openai/gpt-6.2-astra
+    in_v0: false
+    est_usd_per_request: 0.04
+    params: {temperature: null, max_tokens: 4096}
+    extra:
+      provider: {order: [azure], allow_fallbacks: false, data_collection: deny, zdr: true, require_parameters: true}
+      reasoning: {effort: low}
+    notes: Флагман OpenAI, $8/$40 за 1M токенов. Дорогой для v0
+
+  - key: gpt-6.2-sol
+    group: cloud
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model_id: openai/gpt-6.2-sol
+    in_v0: true
+    est_usd_per_request: 0.010
+    params: {temperature: null, max_tokens: 4096}
+    extra:
+      provider: {order: [azure], allow_fallbacks: false, data_collection: deny, zdr: true, require_parameters: true}
+      reasoning: {effort: low}
+    notes: OpenAI, ступень ниже флагмана, $2/$10 за 1M токенов
+
+  - key: gemini-4-carbon
+    group: cloud
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model_id: google/gemini-4-carbon
+    in_v0: true
+    est_usd_per_request: 0.003
+    params: {max_tokens: 4096}
+    extra:
+      provider: {order: [google-vertex/global], allow_fallbacks: false, data_collection: deny, zdr: true, require_parameters: true}
+      reasoning: {effort: low}
+    notes: Флагман Google (frontier), $2/$10 за 1M токенов
+
+  - key: qwen3-vl-8b-or
+    group: small_open
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model_id: qwen/qwen3-vl-8b-instruct
+    in_v0: false
+    est_usd_per_request: 0.001
+    extra:
+      provider: {order: [parasail], allow_fallbacks: false, data_collection: deny, zdr: true, require_parameters: true, quantizations: [bf16]}
+    notes: Открытая Qwen3-VL-8B через OpenRouter (Parasail, bf16), без аренды GPU
+
+  - key: gemma-4-26b-or
+    group: small_open
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    model_id: google/gemma-4-26b-a4b-it
+    in_v0: false
+    est_usd_per_request: 0.0001
+    extra:
+      provider: {order: [coreweave], allow_fallbacks: false, data_collection: deny, zdr: true, require_parameters: true, quantizations: [bf16]}
+      reasoning: {enabled: false}
+    notes: Открытая Gemma 4 26B-A4B (MoE) через OpenRouter (CoreWeave, bf16)
+
+  # Claude: по плану только через ключ Console и свой адаптер на SDK anthropic (3.2), v1.
+  # Через OpenRouter — только если человек пересмотрит это решение.
+  - key: claude-flagship
+    group: cloud
+    adapter: openai_compat
+    base_url: https://api.anthropic.com/v1/
+    api_key_env: ANTHROPIC_API_KEY
+    model_id: null
+    in_v0: false
+    notes: Третья независимая точка, v1
+
+  # ---------------------------------------------------------------- казахская
+  - key: qolda-4b
+    group: kazakh
+    adapter: transformers
+    model_id: issai/Qolda
+    in_v0: true
+    notes: ISSAI, Apache 2.0. Кандидат в базу. Основа InternVL3.5, путь в GGUF под вопросом
+
+  - key: qolda-avl-9b
+    group: kazakh
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: issai/Qolda-AVL-9B
+    in_v0: false
+    notes: Свой форк vLLM. v1, если запустится за 2 часа
+
+  # ---------------------------------------------------------------- малые открытые
+  - key: qwen3-vl-4b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: Qwen/Qwen3-VL-4B-Instruct
+    in_v0: true
+    notes: Apache 2.0. Кандидат в базу
+
+  - key: qwen3-vl-2b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: Qwen/Qwen3-VL-2B-Instruct
+    in_v0: false
+
+  - key: qwen3-vl-8b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: Qwen/Qwen3-VL-8B-Instruct
+    in_v0: false
+
+  - key: gemma-4-e2b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: null  # TODO: точный ID с HuggingFace, проверить лицензию
+    in_v0: false
+    notes: Модель для телефона, готовые GGUF в llama.cpp
+
+  - key: gemma-4-e4b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: null  # TODO: точный ID с HuggingFace, проверить лицензию
+    in_v0: false
+
+  - key: smolvlm2-2b
+    group: small_open
+    adapter: openai_compat
+    base_url_env: VLLM_BASE_URL
+    api_key_env: VLLM_API_KEY
+    model_id: HuggingFaceTB/SmolVLM2-2.2B-Instruct
+    in_v0: false
+    notes: Самая лёгкая, нижняя планка
+
+  # ---------------------------------------------------------------- без VLM
+  - key: tesseract
+    group: no_vlm
+    adapter: ocr
+    model_id: tesseract-kaz+rus+eng
+    in_v0: false
+    extra:
+      engine: tesseract
+      langs: kaz+rus+eng
+    notes: Базовый уровень, нужен ли вообще VLM

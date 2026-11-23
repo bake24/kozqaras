@@ -1,0 +1,411 @@
+"""Точка входа: `uv run kab <команда>`.
+
+Каждая команда соответствует задаче плана. Пока задача не сделана,
+команда честно сообщает об этом и выходит с кодом 2.
+"""
+
+from __future__ import annotations
+
+import platform
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from kab import paths
+from kab.schemas import Capture, QuestionLang
+
+app = typer.Typer(
+    no_args_is_help=True,
+    add_completion=False,
+    help="kaz-assist-bench: бенчмарк VLM на казахских фото в условиях незрячего пользователя.",
+)
+
+
+@app.callback()
+def _setup() -> None:
+    # Windows при выводе в файл или пайп берёт cp1252, и кириллица роняет программу.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _call(fn: Callable[[], object]) -> None:
+    try:
+        fn()
+    except NotImplementedError as e:
+        typer.echo(f"[todo] {e}", err=True)
+        raise typer.Exit(2) from None
+
+
+# ---------------------------------------------------------------- doctor
+
+
+def _git_ignores(rel_path: str) -> bool | None:
+    """True/False, или None, если это не git-репозиторий или git не найден."""
+    try:
+        r = subprocess.run(
+            ["git", "check-ignore", "-q", "--no-index", rel_path],
+            cwd=paths.ROOT,
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
+    return {0: True, 1: False}.get(r.returncode)
+
+
+@app.command()
+def doctor() -> None:
+    """Проверить окружение: Python, .env, ключи, data/, .gitignore, models.yaml."""
+    from kab.config import load_models
+    from kab.settings import KNOWN_SECRETS, get_settings
+
+    failed = False
+
+    def line(status: str, what: str, detail: str = "") -> None:
+        typer.echo(f"  [{status}] {what}" + (f"  ({detail})" if detail else ""))
+
+    typer.echo(f"kab doctor, корень проекта: {paths.ROOT}")
+
+    ok = sys.version_info >= (3, 11)
+    failed |= not ok
+    line("ok" if ok else "!!", "Python >= 3.11", platform.python_version())
+
+    env_exists = (paths.ROOT / ".env").is_file()
+    line("ok" if env_exists else "--", ".env", "" if env_exists else "скопируй .env.example")
+    s = get_settings()
+    for name in KNOWN_SECRETS:
+        line("ok" if s.get(name) else "--", name, "задан" if s.get(name) else "не задан")
+
+    for d in (paths.RAW, paths.WORK, paths.MANIFESTS):
+        line("ok" if d.is_dir() else "--", f"{d.relative_to(paths.ROOT).as_posix()}/")
+    if paths.RAW.is_dir():
+        n = sum(1 for p in paths.RAW.rglob("*") if p.suffix.lower() in paths.IMAGE_SUFFIXES)
+        line("ok" if n else "--", "фото в data/raw/", str(n))
+
+    for probe in ("data/raw/probe.jpg", ".env", "photo.HEIC"):
+        ignored = _git_ignores(probe)
+        if ignored is None:
+            line("--", f"git игнорирует {probe}", "не git-репозиторий")
+        else:
+            failed |= not ignored
+            line("ok" if ignored else "!!", f"git игнорирует {probe}")
+
+    try:
+        models = load_models()
+        no_id = [m.key for m in models.models if not m.model_id]
+        line("ok", "configs/models.yaml", f"{len(models.models)} моделей")
+        if no_id:
+            line("--", "model_id не записан", ", ".join(no_id))
+    except Exception as e:
+        failed = True
+        line("!!", "configs/models.yaml", str(e).splitlines()[0])
+
+    if failed:
+        typer.echo("Есть ошибки [!!].")
+        raise typer.Exit(1)
+    typer.echo("Критичных проблем нет. [--] = ещё не настроено.")
+
+
+# ---------------------------------------------------------------- этапы плана
+
+
+@app.command()
+def intake(
+    source: Annotated[Path, typer.Argument(help="Папка с присланными фото")] = paths.INBOX,
+    photographer: Annotated[str, typer.Option("--photographer", "-p", help="Код: F01, F02")] = "",
+    city: Annotated[str, typer.Option(help="Город съёмки, например Almaty")] = "",
+    name_tz: Annotated[
+        str, typer.Option(help="Пояс телефона, на который пришли фото (время в именах WhatsApp)")
+    ] = "America/New_York",
+    capture: Annotated[
+        Capture | None,
+        typer.Option(help="Как снята партия: clean (глядя на экран), blind_like, real_user"),
+    ] = None,
+    keep: Annotated[bool, typer.Option("--keep", help="Не переносить исходники в архив")] = False,
+) -> None:
+    """Принять фото в data/raw/ под единым именем. Единственный способ добавить фото."""
+    from kab.intake import intake as run_intake
+
+    if not photographer or not city or capture is None:
+        typer.echo("Нужны --photographer F01, --city Almaty, --capture blind_like", err=True)
+        raise typer.Exit(2)
+    files = sorted(
+        p for p in source.iterdir() if p.is_file() and p.suffix.lower() in paths.IMAGE_SUFFIXES
+    )
+    archive = None if keep else paths.ARCHIVE / "inbox"
+    result = run_intake(files, photographer, city, name_tz, archive_dir=archive, capture=capture)
+    typer.echo(result.text())
+    typer.echo("Дальше: uv run python -m kab audit")
+
+
+@app.command()
+def audit() -> None:
+    """1.1-1.2: манифест, дубликаты, group_id. Повторный запуск безопасен."""
+    from kab.audit import run_audit
+
+    summary = run_audit()
+    typer.echo(f"Записано: {paths.MANIFEST_CSV.relative_to(paths.ROOT).as_posix()}")
+    typer.echo(summary.text())
+
+
+@app.command()
+def sort(
+    port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8765,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Не открывать браузер")] = False,
+) -> None:
+    """1.3: страница для сортировки фото. Работает только на этом компьютере."""
+    import webbrowser
+
+    from kab.sorting import make_server
+
+    if not paths.MANIFEST_CSV.is_file():
+        typer.echo("Манифеста нет: сначала uv run python -m kab audit", err=True)
+        raise typer.Exit(1)
+    server = make_server(port=port)
+    typer.echo(f"Страница сортировки: {server.url}")
+    typer.echo("Каждый выбор сразу пишется в manifest.csv. Остановить: Ctrl+C.")
+    if not no_open:
+        webbrowser.open(server.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    typer.echo("Дальше: uv run python -m kab audit (пересчитает группы и покажет сводку)")
+
+
+@app.command()
+def annotate(
+    annotator: Annotated[str, typer.Option("--annotator", "-a", help="Код разметчика: A01")] = "",
+    second: Annotated[
+        bool, typer.Option("--second", help="Вторая разметка 15% (annotations_second.jsonl)")
+    ] = False,
+    port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8766,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Не открывать браузер")] = False,
+) -> None:
+    """2.3: страница разметки. Работает только на этом компьютере."""
+    import webbrowser
+
+    from kab.annotating import make_server
+
+    if not paths.MANIFEST_CSV.is_file():
+        typer.echo("Манифеста нет: сначала uv run python -m kab audit", err=True)
+        raise typer.Exit(1)
+    try:
+        server = make_server(annotator, second=second, port=port)
+    except ValueError as e:
+        typer.echo(f"{e}. Пример: uv run python -m kab annotate --annotator A01", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(f"Страница разметки ({server.out.name}, {annotator}): {server.url}")
+    typer.echo("Каждая строка проверяется и сразу пишется в файл. Остановить: Ctrl+C.")
+    if not no_open:
+        webbrowser.open(server.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    typer.echo("Дальше: uv run python -m kab validate")
+
+
+@app.command()
+def privacy(
+    check: Annotated[
+        bool, typer.Option("--check", help="Только проверить data/work/, ничего не писать")
+    ] = False,
+) -> None:
+    """1.6: data/raw -> data/work: без метаданных, лица и номера размыты."""
+    from kab.privacy import active_rows, check_work, run_privacy
+
+    if not paths.MANIFEST_CSV.is_file():
+        typer.echo("Манифеста нет: сначала uv run python -m kab audit", err=True)
+        raise typer.Exit(1)
+    if check:
+        problems = check_work(paths.WORK, [r.image_id for r in active_rows()])
+        for line in problems:
+            typer.echo(f"  {line}")
+        typer.echo("Проблем нет." if not problems else f"Проблем: {len(problems)}")
+        raise typer.Exit(1 if problems else 0)
+
+    def progress(n: int, total: int, image_id: str) -> None:
+        if n % 25 == 0 or n == total:
+            typer.echo(f"  {n}/{total} {image_id}")
+
+    summary = run_privacy(on_progress=progress)
+    typer.echo(summary.text())
+    typer.echo("Дальше: uv run python -m kab privacy-review (проверить каждое фото глазами)")
+    if summary.problems:
+        raise typer.Exit(1)
+
+
+@app.command("privacy-review")
+def privacy_review(
+    port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8767,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Не открывать браузер")] = False,
+) -> None:
+    """1.6: страница ручной проверки размытия. Работает только на этом компьютере."""
+    import webbrowser
+
+    from kab.privacy_review import make_server
+
+    if not paths.PRIVACY_JSONL.is_file():
+        typer.echo("Рамок ещё нет: сначала uv run python -m kab privacy", err=True)
+        raise typer.Exit(1)
+    server = make_server(port=port)
+    typer.echo(f"Страница проверки: {server.url}")
+    typer.echo("Каждое изменение сразу пишется в privacy.jsonl и data/work/. Остановить: Ctrl+C.")
+    if not no_open:
+        webbrowser.open(server.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+@app.command()
+def validate(
+    annotations: Annotated[Path, typer.Option(help="Файл разметки")] = paths.ANNOTATIONS_JSONL,
+    second: Annotated[
+        Path, typer.Option(help="Вторая разметка 15% фото; если файла нет, пропускается")
+    ] = paths.ANNOTATIONS_SECOND_JSONL,
+    manifest: Annotated[Path, typer.Option(help="Манифест фото")] = paths.MANIFEST_CSV,
+) -> None:
+    """2.9: проверить annotations.jsonl. Код выхода 1, если есть ошибки."""
+    from kab.validate import validate_annotations
+
+    for path, hint in ((annotations, "разметка ещё не начата"), (manifest, "сначала kab audit")):
+        if not path.is_file():
+            typer.echo(f"Файл не найден: {path} ({hint})", err=True)
+            raise typer.Exit(1)
+    report = validate_annotations(annotations, manifest, second=second)
+    for error in report.errors:
+        typer.echo(error)
+    typer.echo(report.text())
+    if not report.ok:
+        typer.echo(f"Ошибок: {len(report.errors)}. Файл не годен.")
+        raise typer.Exit(1)
+    typer.echo("Ошибок нет.")
+
+
+@app.command()
+def score(
+    models: Annotated[list[str], typer.Argument(help="Ключи моделей из configs/models.yaml")],
+    prompt: Annotated[str, typer.Option(help="Версия промпта")] = "p1",
+    annotations: Annotated[Path, typer.Option(help="Файл разметки")] = paths.ANNOTATIONS_JSONL,
+    by: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--by", help="Разрез таблицы: question_lang, category, task_type, target_lang"
+        ),
+    ] = None,
+) -> None:
+    """3.5: оценить ответы моделей -> results/<модель>/<промпт>.scores.jsonl и .csv.
+
+    Пересчёт бесплатный: только сырые ответы и разметка. Доли без интервалов (интервалы — 3.6).
+    """
+    from kab.scoring import format_table, score_model, summarize
+
+    cuts = by or ["question_lang", "category"]
+    bad = sorted(set(cuts) - {"question_lang", "category", "task_type", "target_lang"})
+    if bad:
+        typer.echo(f"Неизвестный разрез: {bad}", err=True)
+        raise typer.Exit(1)
+    for key in models:
+        try:
+            run, out = score_model(
+                key, prompt, annotations_path=annotations, results_dir=paths.RESULTS
+            )
+        except FileNotFoundError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from None
+        typer.echo(f"\n== {key} / {prompt}: оценено {len(run.records)} -> {out}")
+        if run.no_answer:
+            typer.echo(
+                f"   без ответа (только ошибки API): {len(run.no_answer)}, "
+                f"например {run.no_answer[0]}"
+            )
+        if run.not_in_annotations:
+            typer.echo(
+                f"   ответы на строки, которых нет в разметке: {len(run.not_in_annotations)}, "
+                f"например {run.not_in_annotations[0]}"
+            )
+        typer.echo(format_table("", summarize(run.records)))
+        for cut in cuts:
+            typer.echo("")
+            typer.echo(format_table(cut, summarize(run.records, cut)))
+        variants = [r for r in run.records if r.matched_answer]
+        if variants:
+            typer.echo(
+                f"\n   засчитан вариант, а не основной ответ ({len(variants)}), проверить глазами:"
+            )
+            for r in variants:
+                typer.echo(
+                    f"   {r.image_id} {r.template_id} {r.question_lang.value}: "
+                    f"{r.prediction!r} = вариант {r.matched_answer} "
+                    f"{r.answers[r.matched_answer]!r}, "
+                    f"основной {r.answers[0]!r}"
+                )
+
+
+@app.command()
+def split() -> None:
+    """4.6: разбиение и заморозка splits.json."""
+    from kab.split import freeze_split
+
+    _call(freeze_split)
+
+
+@app.command("check-leaks")
+def check_leaks() -> None:
+    """4.7: проверка утечек test -> train."""
+    from kab.split import check_leaks as _check
+
+    _call(_check)
+
+
+@app.command()
+def run(
+    model: Annotated[str, typer.Argument(help="Ключ модели из configs/models.yaml")],
+    prompt: Annotated[str, typer.Option(help="Версия промпта")] = "p1",
+    lang: Annotated[
+        list[QuestionLang] | None,
+        typer.Option("--lang", help="Язык вопроса, можно несколько раз (по умолчанию kk и ru)"),
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option(help="N фото, поровну из категорий (пилот: 30)")
+    ] = None,
+    execute: Annotated[bool, typer.Option("--execute", help="Реально отправить запросы")] = False,
+    max_usd: Annotated[
+        float, typer.Option("--max-usd", help="Лимит оценки стоимости запуска, $")
+    ] = 5.0,
+) -> None:
+    """3.1: прогнать модель. Без --execute только показывает, что будет отправлено."""
+    from kab.runner import DEFAULT_LANGS, RunError, run_model
+
+    langs = tuple(lang) if lang else DEFAULT_LANGS
+
+    def go() -> None:
+        stats = run_model(
+            model, prompt, langs, limit, dry_run=not execute, max_usd=max_usd, echo=typer.echo
+        )
+        if stats is not None and stats.stopped:
+            raise typer.Exit(1)
+
+    try:
+        _call(go)
+    except (RunError, KeyError, ValueError, FileNotFoundError) as e:
+        typer.echo(f"[!!] {e.args[0] if isinstance(e, KeyError) else e}", err=True)
+        raise typer.Exit(1) from None
+
+
+if __name__ == "__main__":
+    app()

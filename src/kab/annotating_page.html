@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разметка фото</title>
+<style>
+  :root {
+    --bg: #17181a; --panel: #212326; --line: #34373c; --text: #e8e9eb; --muted: #9aa0a8;
+    --accent: #4f9cf9; --accent-text: #08131f; --warn: #f0a04b; --bad: #ef6b6b; --ok: #58c48a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+    padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header strong { font-size: 15px; }
+  header label, .muted { color: var(--muted); }
+  #progress, #counts { font-variant-numeric: tabular-nums; }
+  #counts { color: var(--muted); }
+  select, input[type=text], button {
+    font: inherit; color: var(--text); background: #2b2e33;
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, select:focus-visible, input:focus-visible, label.tpl:focus-within {
+    outline: 2px solid var(--accent); outline-offset: 1px;
+  }
+  button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  kbd {
+    display: inline-block; padding: 0 5px; margin-left: 6px; border: 1px solid var(--line); border-radius: 4px;
+    font: 12px ui-monospace, Consolas, monospace; color: var(--muted); background: var(--bg);
+  }
+  button.primary kbd, button.on kbd { color: var(--accent-text); background: transparent; border-color: var(--accent-text); }
+
+  main { flex: 1; min-height: 0; display: flex; }
+  #photoWrap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  #photo { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; cursor: zoom-in; }
+  aside {
+    width: 420px; flex: none; overflow-y: auto; padding: 12px 16px 24px;
+    background: var(--panel); border-left: 1px solid var(--line);
+  }
+  aside h2 { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #meta .id { font-size: 16px; font-weight: 600; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+
+  .saved { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .saved.current { border-color: var(--accent); }
+  .saved code { color: var(--muted); }
+  .saved .ans { overflow-wrap: anywhere; }
+  label.tpl { display: block; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+  label.tpl:has(input:checked) { border-color: var(--accent); background: #1d2a3a; }
+  label.tpl input { margin-right: 6px; }
+  label.tpl .kk { display: block; color: var(--muted); font-size: 13px; margin-left: 22px; }
+  label.tpl.done { opacity: .6; }
+  .chk { display: flex; gap: 6px; align-items: center; }
+  #answers input { width: 100%; }
+  #letters button { padding: 4px 9px; font-size: 16px; }
+  #hint { color: var(--muted); font-size: 13px; }
+  #errors { color: var(--bad); margin: 10px 0 0; padding-left: 18px; }
+  #status { color: var(--ok); min-height: 1.4em; margin: 8px 0 0; }
+  nav { margin-top: 16px; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 900px) {
+    main { flex-direction: column; overflow-y: auto; }
+    #photoWrap { min-height: 55vh; }
+    aside { width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong id="title">Разметка фото</strong>
+  <span id="who" class="muted"></span>
+  <span id="progress"></span>
+  <span id="counts"></span>
+  <label>Показывать <select id="filter"></select></label>
+</header>
+
+<main>
+  <div id="photoWrap">
+    <img id="photo" alt="Фото для разметки" title="Открыть в полном размере в новой вкладке">
+  </div>
+  <aside>
+    <div id="meta"></div>
+
+    <div id="savedBlock" hidden>
+      <h2>Уже размечено на этом фото</h2>
+      <div class="stack" id="saved"></div>
+    </div>
+
+    <h2>Вопрос</h2>
+    <div class="stack" id="templates"></div>
+
+    <h2>Ответ</h2>
+    <label class="chk"><input type="checkbox" id="unanswerable"> Ответ не виден на фото: «определить невозможно»</label>
+    <div id="answerBlock" class="stack" style="margin-top:8px">
+      <div id="yesno" class="row" hidden>
+        <button type="button" data-yn="yes" class="grow">yes · есть</button>
+        <button type="button" data-yn="no" class="grow">no · нет</button>
+      </div>
+      <div id="textAnswers" class="stack">
+        <div id="answers" class="stack"></div>
+        <div class="row">
+          <button type="button" id="addVariant">+ вариант ответа</button>
+        </div>
+        <div id="letters" class="row" title="Вставить в поле ответа. Shift: заглавная"></div>
+      </div>
+      <div id="hint"></div>
+    </div>
+
+    <div id="langBlock">
+      <h2>Язык ответа</h2>
+      <div id="langs" class="row"></div>
+    </div>
+
+    <h2>Что мешает прочитать</h2>
+    <div id="conditions" class="stack"></div>
+
+    <div class="row" style="margin-top:14px">
+      <button type="button" id="save" class="grow">Сохранить</button>
+      <button type="button" id="saveNext" class="primary grow">Сохранить и дальше <kbd>Ctrl+Enter</kbd></button>
+    </div>
+    <ul id="errors" role="alert"></ul>
+    <p id="status" role="status"></p>
+
+    <nav class="row">
+      <button type="button" id="prev" class="grow">← Назад</button>
+      <button type="button" id="next" class="grow">Вперёд →</button>
+    </nav>
+    <button type="button" id="nextTodo" style="width:100%;margin-top:6px">К следующему неразмеченному <kbd>U</kbd></button>
+    <p class="muted" style="font-size:12px">Стрелки и U работают, когда курсор не в поле ввода; Alt+← / Alt+→ работают всегда.</p>
+  </aside>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const CONDITION_TITLES = {
+  blur: "blur: смазано, не в фокусе", glare: "glare: блик на тексте", tilt: "tilt: сильный наклон",
+  cropped: "cropped: текст обрезан краем кадра", low_light: "low_light: темно",
+  far: "far: текст мелкий, далеко", occluded: "occluded: закрыт рукой или предметом",
+};
+const LANG_TITLES = { kk: "kk казахский", ru: "ru русский", cyr: "cyr одинаково в kk и ru", latin: "latin латиница", digits: "digits число", none: "none" };
+const KK_LETTERS = ["ә", "ғ", "қ", "ң", "ө", "ұ", "ү", "һ", "і"];
+const HINTS = {
+  digits: "Как на фото: «1 250 тг», «500 мг», «12.2027». У денег второй вариант — только число без пробелов: «1250».",
+  kk: "Буква в букву как на фото. Казахские буквы — кнопками выше или с казахской раскладки (не латинская i).",
+  ru: "Буква в букву как на фото, регистр как на фото, несколько строк — через пробел.",
+  multi: "Первый ответ — как на фото и тем языком, что выбран ниже. Другое написание с фото — вариантом.",
+  yes_no: "Ответ yes или no. Спрашиваем и там, где ответ «нет».",
+};
+
+let S = null;          // состояние с сервера
+let photos = [];       // фото после фильтра
+let pos = 0;
+let lastInput = null;  // поле ответа, куда вставлять казахские буквы
+let yn = null;
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Kab-Token": TOKEN },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw (data.errors || [data.error || "Ошибка " + r.status]);
+  return data;
+}
+
+const rowsOf = (id) => S.rows.filter((r) => r.image_id === id);
+const templatesFor = (p) => S.templates.filter((t) => t.category === p.category &&
+  (!S.required || (S.required[p.image_id] || []).includes(t.id)));
+const isDone = (p) => rowsOf(p.image_id).length > 0;
+const current = () => photos[pos];
+const chosenTemplate = () => {
+  const r = document.querySelector("input[name=tpl]:checked");
+  return r ? S.templates.find((t) => t.id === r.value) : null;
+};
+
+function applyFilter(keepId) {
+  const f = $("filter").value;
+  photos = S.photos.filter((p) => f === "all" || (f === "todo" && !isDone(p)) || (f === "done" && isDone(p)) || p.category === f);
+  const i = photos.findIndex((p) => p.image_id === keepId);
+  pos = i >= 0 ? i : Math.min(pos, Math.max(photos.length - 1, 0));
+}
+
+function header() {
+  $("title").textContent = S.second ? "Вторая разметка" : "Разметка фото";
+  $("who").textContent = `${S.annotator} → ${S.file}`;
+  const done = S.photos.filter(isDone).length;
+  $("progress").textContent = `Размечено фото: ${done} из ${S.photos.length}, строк: ${S.rows.length}`;
+  const by = {};
+  for (const r of S.rows) by[r.target_lang] = (by[r.target_lang] || 0) + 1;
+  const cant = S.rows.filter((r) => !r.answerable).length;
+  $("counts").textContent = Object.entries(by).map(([k, v]) => `${k} ${v}`).join(" · ") + (cant ? ` · невозможно ${cant}` : "");
+}
+
+function render(keepForm = false) {
+  header();
+  const p = current();
+  $("errors").replaceChildren();
+  if (!p) {
+    $("meta").textContent = "Нет фото под этот фильтр.";
+    $("photo").removeAttribute("src");
+    return;
+  }
+  $("photo").src = `/img/${p.image_id}?w=1800`;
+  $("meta").replaceChildren(
+    el("div", { className: "id", textContent: `${p.image_id}  (${pos + 1} из ${photos.length})` }),
+    el("div", { className: "muted", textContent: `${p.category} · ${p.capture || "съёмка не указана"} · ${p.group_id}` }),
+  );
+
+  const saved = rowsOf(p.image_id);
+  $("savedBlock").hidden = saved.length === 0;
+  $("saved").replaceChildren(...saved.map((r) => {
+    const ans = r.answerable ? r.answers.join("  |  ") : "определить невозможно";
+    return el("div", { className: "saved" },
+      el("div", {}, el("code", { textContent: r.template_id }), ` · ${r.target_lang}` + (r.conditions.length ? ` · ${r.conditions.join(", ")}` : "")),
+      el("div", { className: "ans", textContent: ans }),
+      el("div", { className: "row", style: "margin-top:4px" },
+        el("button", { type: "button", textContent: "Изменить", onclick: () => loadRow(r) }),
+        el("button", { type: "button", textContent: "Удалить", onclick: () => removeRow(r) })),
+    );
+  }));
+
+  if (keepForm) return;
+  const tpls = templatesFor(p);
+  const doneIds = new Set(saved.map((r) => r.template_id));
+  $("templates").replaceChildren(...tpls.map((t) => el("label", { className: "tpl" + (doneIds.has(t.id) ? " done" : "") },
+    el("input", { type: "radio", name: "tpl", value: t.id, onchange: () => formFor(t) }),
+    el("span", { textContent: t.ru }),
+    el("span", { className: "kk", textContent: `${t.kk}   ·   ${t.id}` }),
+  )));
+  const first = tpls.find((t) => !doneIds.has(t.id)) || tpls[0];
+  resetForm();
+  if (first && saved.length === 0) {
+    document.querySelector(`input[name=tpl][value="${CSS.escape(first.id)}"]`).checked = true;
+    formFor(first);
+  } else {
+    formFor(null);
+  }
+}
+
+function answerInput(value = "", main = false) {
+  const input = el("input", { type: "text", value, placeholder: main ? "Основной ответ — как на фото" : "Допустимый вариант" });
+  input.addEventListener("focus", () => { lastInput = input; });
+  return input;
+}
+
+function resetForm() {
+  $("unanswerable").checked = false;
+  $("answers").replaceChildren(answerInput("", true));
+  lastInput = $("answers").firstChild;
+  yn = null;
+  for (const c of $("conditions").querySelectorAll("input")) c.checked = false;
+  $("status").textContent = "";
+}
+
+function formFor(t) {
+  const yesNo = t && t.task_type === "yes_no";
+  const cant = $("unanswerable").checked;
+  $("yesno").hidden = !yesNo || cant;
+  $("textAnswers").hidden = yesNo || cant;
+  for (const b of $("yesno").querySelectorAll("button")) b.classList.toggle("on", b.dataset.yn === yn);
+  const langs = t ? t.target_langs : [];
+  $("langBlock").hidden = !t || yesNo || cant;
+  const checked = document.querySelector("input[name=lang]:checked");
+  const keep = checked && langs.includes(checked.value) ? checked.value : (langs.length === 1 ? langs[0] : null);
+  $("langs").replaceChildren(...langs.map((l) => el("label", { className: "chk" },
+    el("input", { type: "radio", name: "lang", value: l, checked: l === keep, disabled: langs.length === 1 }),
+    LANG_TITLES[l] || l)));
+  $("hint").textContent = !t || cant ? "" : yesNo ? HINTS.yes_no : langs.length > 1 ? HINTS.multi : (HINTS[langs[0]] || "");
+}
+
+function loadRow(r) {
+  const radio = document.querySelector(`input[name=tpl][value="${CSS.escape(r.template_id)}"]`);
+  if (radio) radio.checked = true;
+  resetForm();
+  $("unanswerable").checked = !r.answerable;
+  const t = S.templates.find((x) => x.id === r.template_id);
+  if (t && t.task_type === "yes_no") yn = r.answers[0] || null;
+  else if (r.answers.length) $("answers").replaceChildren(...r.answers.map((a, i) => answerInput(a, i === 0)));
+  for (const c of $("conditions").querySelectorAll("input")) c.checked = r.conditions.includes(c.value);
+  formFor(t);
+  const lang = document.querySelector(`input[name=lang][value="${CSS.escape(r.target_lang)}"]`);
+  if (lang) lang.checked = true;
+  $("status").textContent = `Правка ${r.template_id}: сохранение заменит строку.`;
+}
+
+async function removeRow(r) {
+  if (!confirm(`Удалить строку ${r.template_id} у ${r.image_id}?`)) return;
+  try {
+    await api("/api/delete", { image_id: r.image_id, template_id: r.template_id });
+    S.rows = S.rows.filter((x) => !(x.image_id === r.image_id && x.template_id === r.template_id));
+    render();
+  } catch (errors) { showErrors(errors); }
+}
+
+function showErrors(errors) {
+  $("errors").replaceChildren(...[].concat(errors).map((e) => el("li", { textContent: e })));
+  $("status").textContent = "";
+}
+
+async function save(goNext) {
+  const p = current();
+  const t = chosenTemplate();
+  if (!p) return;
+  if (!t) return showErrors(["Выбери вопрос"]);
+  const cant = $("unanswerable").checked;
+  const answers = t.task_type === "yes_no" ? (yn ? [yn] : []) : [...$("answers").querySelectorAll("input")].map((i) => i.value.normalize("NFC"));
+  const lang = document.querySelector("input[name=lang]:checked");
+  const body = {
+    image_id: p.image_id, template_id: t.id, answerable: !cant, answers,
+    target_lang: t.task_type === "yes_no" ? "none" : (lang ? lang.value : ""),
+    conditions: [...$("conditions").querySelectorAll("input:checked")].map((c) => c.value),
+  };
+  try {
+    const row = await api("/api/annotation", body);
+    const i = S.rows.findIndex((r) => r.image_id === row.image_id && r.template_id === row.template_id);
+    if (i >= 0) S.rows[i] = row; else S.rows.push(row);
+    if (goNext) return nextTodo();
+    render();
+    $("status").textContent = `Сохранено: ${row.template_id}`;
+  } catch (errors) { showErrors(errors); }
+}
+
+function go(delta) {
+  if (!photos.length) return;
+  pos = (pos + delta + photos.length) % photos.length;
+  render();
+}
+
+function nextTodo() {
+  // Идём по общему порядку фото: после сохранения текущее фото выпадает из фильтра «неразмеченные».
+  const id = current() && current().image_id;
+  const start = Math.max(S.photos.findIndex((p) => p.image_id === id), 0);
+  for (let k = 1; k <= S.photos.length; k++) {
+    const p = S.photos[(start + k) % S.photos.length];
+    if (isDone(p)) continue;
+    applyFilter(p.image_id);
+    if (current() && current().image_id === p.image_id) return render();
+  }
+  applyFilter(id);
+  render();
+  $("status").textContent = "Неразмеченных фото под этот фильтр не осталось.";
+}
+
+function setup() {
+  const cats = [...new Set(S.photos.map((p) => p.category))];
+  $("filter").replaceChildren(...[["todo", "неразмеченные"], ["done", "размеченные"], ["all", "все"], ...cats.map((c) => [c, c])]
+    .map(([v, t]) => el("option", { value: v, textContent: t })));
+  $("filter").addEventListener("change", () => { applyFilter(current() && current().image_id); render(); });
+  $("conditions").replaceChildren(...S.conditions.map((c) => el("label", { className: "chk" },
+    el("input", { type: "checkbox", value: c }), CONDITION_TITLES[c] || c)));
+  $("letters").replaceChildren(...KK_LETTERS.map((ch) => el("button", {
+    type: "button", textContent: ch,
+    onmousedown: (e) => e.preventDefault(),  // фокус остаётся в поле ответа
+    onclick: (e) => {
+      const input = lastInput || $("answers").firstChild;
+      const text = e.shiftKey ? ch.toUpperCase() : ch;
+      const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
+      input.value = input.value.slice(0, a) + text + input.value.slice(b);
+      input.focus();
+      input.setSelectionRange(a + text.length, a + text.length);
+    },
+  })));
+  $("addVariant").onclick = () => { const i = answerInput(); $("answers").append(i); i.focus(); };
+  $("unanswerable").onchange = () => formFor(chosenTemplate());
+  for (const b of $("yesno").querySelectorAll("button")) b.onclick = () => { yn = b.dataset.yn; formFor(chosenTemplate()); };
+  $("save").onclick = () => save(false);
+  $("saveNext").onclick = () => save(true);
+  $("prev").onclick = () => go(-1);
+  $("next").onclick = () => go(1);
+  $("nextTodo").onclick = nextTodo;
+  $("photo").onclick = () => current() && window.open(`/img/${current().image_id}?w=3000`, "_blank");
+  document.addEventListener("keydown", (e) => {
+    const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) &&
+      document.activeElement.type !== "radio" && document.activeElement.type !== "checkbox";
+    if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); return save(true); }
+    if (e.altKey && e.code === "ArrowLeft") { e.preventDefault(); return go(-1); }
+    if (e.altKey && e.code === "ArrowRight") { e.preventDefault(); return go(1); }
+    if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === "ArrowLeft") go(-1);
+    else if (e.code === "ArrowRight") go(1);
+    else if (e.code === "KeyU") nextTodo();
+  });
+}
+
+(async () => {
+  try {
+    S = await api("/api/state");
+  } catch (errors) {
+    document.body.textContent = "Не удалось загрузить данные: " + [].concat(errors).join("; ");
+    return;
+  }
+  setup();
+  window.addEventListener("hashchange", () => openFromHash() && render());
+  if (!openFromHash()) {
+    $("filter").value = "todo";
+    applyFilter();
+    if (!photos.length) { $("filter").value = "all"; applyFilter(); }
+  }
+  render();
+})();
+
+// Ссылка вида http://127.0.0.1:8766/#kab_000300 открывает это фото (список на проверку).
+function openFromHash() {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!S.photos.some((p) => p.image_id === id)) return false;
+  $("filter").value = "all";
+  applyFilter(id);
+  return true;
+}
+</script>
+</body>
+</html>

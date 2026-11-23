@@ -1,0 +1,67 @@
+# ---- Данные: никогда в git (CLAUDE.md, жёсткие запреты) ----
+/data/
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.heic
+*.HEIC
+*.heif
+*.webp
+*.dng
+*.tif
+*.tiff
+
+# ---- Секреты ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- Веса моделей и артефакты обучения (живут на сетевом томе / HF) ----
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+/train/runs/
+/train/checkpoints/
+/mobile/builds/
+
+# ---- Временные результаты (основные results/ коммитятся: сырые ответы публикуются) ----
+/results/**/scratch/
+/results/**/*.tmp
+
+# ---- Python / инструменты ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+wandb/
+*.log
+
+# ---- Claude Code: личные настройки ----
+.claude/settings.local.json
+
+# ---- ОС / редакторы ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+
+# ---- Личные и служебные заметки: только локально (решение человека 23 ноября) ----
+/CLAUDE.md
+/.claude/
+/docs/PLAN.md
+/docs/handoff.md
+/docs/journal.md
+/docs/mistakes.md

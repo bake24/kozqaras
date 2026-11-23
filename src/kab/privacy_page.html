@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка размытия</title>
+<style>
+  :root {
+    --bg: #17181a; --panel: #212326; --line: #34373c; --text: #e8e9eb; --muted: #9aa0a8;
+    --accent: #4f9cf9; --accent-text: #08131f; --bad: #ef6b6b; --ok: #58c48a; --manual: #c58af9;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+         display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 8px 16px;
+           background: var(--panel); border-bottom: 1px solid var(--line); }
+  header strong { font-size: 15px; }
+  .muted { color: var(--muted); }
+  #counts { font-variant-numeric: tabular-nums; }
+  select, input[type=text], button { font: inherit; color: var(--text); background: #2b2e33;
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  kbd { display: inline-block; padding: 0 5px; margin-left: 6px; border: 1px solid var(--line); border-radius: 4px;
+        font: 12px ui-monospace, Consolas, monospace; color: var(--muted); background: var(--bg); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; min-width: 0; }
+  #frame { position: relative; user-select: none; cursor: crosshair; max-width: 100%; max-height: 100%; }
+  #frame img { display: block; max-width: 100%; max-height: calc(100vh - 90px); }
+  .box { position: absolute; border: 3px solid var(--bad); cursor: pointer; }
+  .box.off { border-style: dashed; border-color: var(--muted); }
+  .box.manual { border-color: var(--manual); }
+  .box span { position: absolute; top: -20px; left: -3px; font: 12px ui-monospace, Consolas, monospace;
+              background: rgba(0,0,0,.7); padding: 0 4px; white-space: nowrap; }
+  #draft { position: absolute; border: 2px dashed var(--manual); pointer-events: none; display: none; }
+  aside { width: 340px; flex-shrink: 0; background: var(--panel); border-left: 1px solid var(--line);
+          padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  aside h2 { font-size: 15px; margin: 0; }
+  .status { font-weight: 600; }
+  .status.ok { color: var(--ok); }
+  ul { margin: 0; padding-left: 18px; }
+  .legend div { margin: 2px 0; }
+  .sw { display: inline-block; width: 14px; height: 10px; border: 2px solid; margin-right: 6px; vertical-align: middle; }
+  #msg { min-height: 1.4em; color: var(--bad); }
+  #saving { color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Проверка размытия</strong>
+  <span id="counts" class="muted"></span>
+  <label class="muted">Показать
+    <select id="filter">
+      <option value="todo">непроверенные</option>
+      <option value="boxes">с рамками</option>
+      <option value="all">все</option>
+    </select>
+  </label>
+  <span id="pos" class="muted"></span>
+  <button id="prev" title="Предыдущее">←</button>
+  <button id="next" title="Следующее">→</button>
+  <span id="saving"></span>
+</header>
+<main>
+  <div id="stage">
+    <div id="frame">
+      <img id="img" alt="Фото после размытия" draggable="false">
+      <div id="boxes"></div>
+      <div id="draft"></div>
+    </div>
+  </div>
+  <aside>
+    <div>
+      <h2 id="title">—</h2>
+      <div id="status" class="status"></div>
+    </div>
+    <div class="legend muted">
+      <div><span class="sw" style="border-color:var(--bad)"></span>детектор, размыто — щелчок: не размывать</div>
+      <div><span class="sw" style="border-color:var(--muted);border-style:dashed"></span>детектор, не размыто — щелчок: размыть</div>
+      <div><span class="sw" style="border-color:var(--manual)"></span>твоя рамка — щелчок: удалить</div>
+      <div>Пропущенное лицо или номер: обведи мышью.</div>
+      <div>Держи <kbd>O</kbd> — оригинал без размытия.</div>
+    </div>
+    <div>
+      <div class="muted">Ответы разметки (размытие не должно их закрывать):</div>
+      <ul id="answers"></ul>
+    </div>
+    <div class="row">
+      <button id="ok" class="primary">Проверено, дальше<kbd>Enter</kbd></button>
+      <button id="unok">Снять отметку</button>
+    </div>
+    <div class="row">
+      <button id="exclude" class="danger">Исключить фото…</button>
+    </div>
+    <div id="msg"></div>
+    <div class="muted">Проверяй: все лица и номера размыты (и в отражениях, на экранах, вдали);
+      размытие не закрывает надпись, о которой вопрос. Если без размытия ответа не прочесть —
+      исключи фото.</div>
+  </aside>
+</main>
+<script>
+const TOKEN = "__TOKEN__";
+const $ = (id) => document.getElementById(id);
+let all = [], photos = [], idx = 0, showOriginal = false, drag = null;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Kab-Token": TOKEN },
+                                body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function applyFilter(keepId) {
+  const f = $("filter").value;
+  photos = all.filter((p) => f === "all" || (f === "todo" ? !p.reviewed : p.boxes.length > 0));
+  const i = keepId ? photos.findIndex((p) => p.image_id === keepId) : -1;
+  idx = i >= 0 ? i : Math.min(idx, Math.max(0, photos.length - 1));
+}
+
+function cur() { return photos[idx]; }
+
+function render() {
+  const done = all.filter((p) => p.reviewed).length;
+  $("counts").textContent = `проверено ${done} из ${all.length}`;
+  $("pos").textContent = photos.length ? `${idx + 1} / ${photos.length}` : "пусто";
+  const p = cur();
+  if (!p) { $("title").textContent = "Всё проверено"; $("img").removeAttribute("src"); $("boxes").innerHTML = "";
+            $("answers").innerHTML = ""; $("status").textContent = ""; return; }
+  location.hash = p.image_id;
+  $("title").textContent = `${p.image_id} · ${p.category || "—"}`;
+  $("status").textContent = p.reviewed ? "Проверено" : "Не проверено";
+  $("status").className = "status" + (p.reviewed ? " ok" : "");
+  const src = showOriginal ? `/img/${p.image_id}?w=1800` : `/work/${p.image_id}?w=1800&v=${p.v || 0}`;
+  if ($("img").getAttribute("src") !== src) $("img").src = src;
+  const boxes = $("boxes"); boxes.innerHTML = "";
+  let autoIndex = 0;
+  p.boxes.forEach((b) => {
+    const el = document.createElement("div");
+    const manual = b.kind === "manual";
+    el.className = "box" + (manual ? " manual" : "") + (b.blur ? "" : " off");
+    el.style.left = (100 * b.x1 / p.width) + "%"; el.style.top = (100 * b.y1 / p.height) + "%";
+    el.style.width = (100 * (b.x2 - b.x1) / p.width) + "%"; el.style.height = (100 * (b.y2 - b.y1) / p.height) + "%";
+    const label = document.createElement("span");
+    label.textContent = manual ? "моя" : `${b.kind === "face" ? "лицо" : "номер"} ${b.score ?? ""}`;
+    el.appendChild(label);
+    const ai = manual ? -1 : autoIndex++;
+    el.addEventListener("mousedown", (e) => e.stopPropagation());
+    el.addEventListener("click", (e) => { e.stopPropagation(); manual ? removeManual(b) : toggleAuto(ai); });
+    boxes.appendChild(el);
+  });
+  const ul = $("answers"); ul.innerHTML = "";
+  (p.annotations.length ? p.annotations : [{ template_id: "нет разметки", answers: [] }]).forEach((a) => {
+    const li = document.createElement("li");
+    li.textContent = `${a.template_id}: ${a.answers.length ? a.answers.join(" | ") : "определить невозможно"}`;
+    ul.appendChild(li);
+  });
+}
+
+async function save(p, reviewed) {
+  const auto = p.boxes.filter((b) => b.kind !== "manual");
+  const body = { image_id: p.image_id, reviewed,
+                 blur_off: auto.map((b, i) => (b.blur ? -1 : i)).filter((i) => i >= 0),
+                 manual: p.boxes.filter((b) => b.kind === "manual").map((b) => [b.x1, b.y1, b.x2, b.y2]) };
+  $("saving").textContent = "сохраняю…"; $("msg").textContent = "";
+  try {
+    const r = await api("/api/row", body);
+    p.boxes = r.boxes; p.reviewed = r.reviewed; p.v = Date.now();
+    $("saving").textContent = "сохранено";
+  } catch (e) { $("msg").textContent = e.message; $("saving").textContent = ""; }
+  render();
+}
+
+function toggleAuto(i) {
+  const p = cur(); const auto = p.boxes.filter((b) => b.kind !== "manual");
+  auto[i].blur = !auto[i].blur; save(p, p.reviewed);
+}
+function removeManual(box) { const p = cur(); p.boxes = p.boxes.filter((b) => b !== box); save(p, p.reviewed); }
+
+function toImage(e) {
+  const r = $("img").getBoundingClientRect(), p = cur();
+  const x = Math.min(Math.max(e.clientX - r.left, 0), r.width), y = Math.min(Math.max(e.clientY - r.top, 0), r.height);
+  return { x, y, ix: Math.round(x / r.width * p.width), iy: Math.round(y / r.height * p.height) };
+}
+$("frame").addEventListener("mousedown", (e) => { if (!cur() || e.button !== 0) return; drag = toImage(e); e.preventDefault(); });
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return; const q = toImage(e), d = $("draft");
+  d.style.display = "block"; d.style.left = Math.min(drag.x, q.x) + "px"; d.style.top = Math.min(drag.y, q.y) + "px";
+  d.style.width = Math.abs(q.x - drag.x) + "px"; d.style.height = Math.abs(q.y - drag.y) + "px";
+});
+window.addEventListener("mouseup", (e) => {
+  if (!drag) return; const q = toImage(e), a = drag; drag = null; $("draft").style.display = "none";
+  if (Math.abs(q.x - a.x) < 6 || Math.abs(q.y - a.y) < 6) return;  // случайный щелчок
+  const p = cur();
+  p.boxes.push({ kind: "manual", x1: Math.min(a.ix, q.ix), y1: Math.min(a.iy, q.iy),
+                 x2: Math.max(a.ix, q.ix), y2: Math.max(a.iy, q.iy), score: null, blur: true });
+  save(p, p.reviewed);
+});
+
+function go(step) { if (!photos.length) return; idx = (idx + step + photos.length) % photos.length; render(); }
+async function markOk() {
+  const p = cur(); if (!p) return;
+  await save(p, true);
+  if (!p.reviewed) return;
+  const f = $("filter").value;
+  if (f === "todo") { applyFilter(); render(); } else go(1);
+}
+$("ok").onclick = markOk;
+$("unok").onclick = () => cur() && save(cur(), false);
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("filter").onchange = () => { applyFilter(cur()?.image_id); render(); };
+$("exclude").onclick = async () => {
+  const p = cur(); if (!p) return;
+  const reason = prompt(`Почему исключить ${p.image_id}? (например: лицо крупно, нельзя размыть без потери ответа)`);
+  if (!reason) return;
+  try { await api("/api/exclude", { image_id: p.image_id, reason });
+        all = all.filter((x) => x !== p); applyFilter(); render();
+        $("msg").textContent = `${p.image_id} исключено. Его строки разметки убери на странице разметки.`; }
+  catch (e) { $("msg").textContent = e.message; }
+};
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") go(1);
+  else if (e.key === "ArrowLeft") go(-1);
+  else if (e.key === "Enter") { e.preventDefault(); markOk(); }
+  else if ((e.key === "o" || e.key === "щ" || e.key === "O" || e.key === "Щ") && !showOriginal) { showOriginal = true; render(); }
+});
+window.addEventListener("keyup", (e) => {
+  if (["o", "O", "щ", "Щ"].includes(e.key)) { showOriginal = false; render(); }
+});
+
+(async () => {
+  all = await (await fetch("/api/state")).json();
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (id && all.some((p) => p.image_id === id)) $("filter").value = "all";
+  applyFilter(id);
+  if (!photos.length) { $("filter").value = "all"; applyFilter(); }
+  render();
+})();
+</script>
+</body>
+</html>
