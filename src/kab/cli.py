@@ -356,6 +356,96 @@ def score(
                 )
 
 
+@app.command("stats")
+def stats_cmd(
+    models: Annotated[list[str], typer.Argument(help="Ключи моделей (после kab score)")],
+    prompt: Annotated[str, typer.Option(help="Версия промпта")] = "p1",
+    question_lang: Annotated[
+        str, typer.Option("--question-lang", help="Язык вопроса: kk, ru или all")
+    ] = "all",
+    n_boot: Annotated[int, typer.Option("--n-boot", help="Повторов бутстрепа")] = 1000,
+    seed: Annotated[int, typer.Option(help="Сид бутстрепа")] = 0,
+) -> None:
+    """3.6: главная таблица с интервалами 95% и парные сравнения -> results/stats/."""
+    from datetime import datetime
+
+    from kab import stats
+    from kab.schemas import ScoreRecord
+    from kab.storage import read_jsonl, write_json_atomic
+
+    if question_lang not in ("kk", "ru", "all"):
+        typer.echo("--question-lang: kk, ru или all", err=True)
+        raise typer.Exit(1)
+    data: dict[str, list[ScoreRecord]] = {}
+    for key in models:
+        path = paths.scores_file(key, prompt, paths.RESULTS)
+        if not path.is_file():
+            typer.echo(f"Нет {path}: сначала kab score {key} --prompt {prompt}", err=True)
+            raise typer.Exit(1)
+        recs = read_jsonl(path, ScoreRecord)
+        data[key] = [r for r in recs if question_lang in ("all", r.question_lang.value)]
+    versions = {(r.annotations_sha256, r.scoring_version) for v in data.values() for r in v}
+    if len(versions) != 1:
+        typer.echo(
+            "Оценки сделаны на разной разметке или разных правилах подсчёта: "
+            f"{sorted(versions)}. Пересчитай: kab score {' '.join(models)} --prompt {prompt}",
+            err=True,
+        )
+        raise typer.Exit(1)
+    kw = {"n_boot": n_boot, "seed": seed}
+    rows = [stats.model_row(k, v, **kw) for k, v in data.items()]
+    header = ["модель", "всего", "kk", "ru", "разрыв kk−ru", "выдумывание", "лишний отказ"]
+    table = [header] + [
+        [
+            r.model_key,
+            r.total.text(),
+            r.kk.text(),
+            r.ru.text(),
+            r.gap_kk_ru.text(),
+            r.hallucination.text(),
+            r.over_refusal.text(),
+        ]
+        for r in rows
+    ]
+    widths = [max(len(t[i]) for t in table) for i in range(len(header))]
+    typer.echo(f"Промпт {prompt}, язык вопроса {question_lang}, интервалы 95%, бутстреп по группам")
+    for t in table:
+        typer.echo("  ".join(v.ljust(w) for v, w in zip(t, widths, strict=True)).rstrip())
+    pairs = []
+    keys = list(data)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1 :]:
+            p = stats.compare(data[a], data[b], **kw)
+            pairs.append({"a": a, "b": b, **p.__dict__})
+            typer.echo(
+                f"{a} − {b}: {p.diff:+.0%} [{p.lo:+.0%}, {p.hi:+.0%}], p = {p.p:.3f}, строк {p.n}"
+            )
+    (annotations_sha, scoring_version) = versions.pop()
+    out = paths.RESULTS / "stats" / f"{prompt}_{question_lang}.json"
+    write_json_atomic(
+        out,
+        {
+            "created_at": datetime.now().astimezone().isoformat(),
+            "prompt_version": prompt,
+            "question_lang": question_lang,
+            "n_boot": n_boot,
+            "seed": seed,
+            "alpha": stats.ALPHA,
+            "resample_unit": "group_id",
+            "annotations_sha256": annotations_sha,
+            "scoring_version": scoring_version,
+            "model_ids": {k: sorted({r.model_id for r in v}) for k, v in data.items()},
+            "rows": [
+                {"model_key": r.model_key}
+                | {f: getattr(r, f).__dict__ for f in r.__dataclass_fields__ if f != "model_key"}
+                for r in rows
+            ],
+            "paired_accuracy": pairs,
+        },
+    )
+    typer.echo(f"Записано: {out}")
+
+
 @app.command()
 def split() -> None:
     """4.6: разбиение и заморозка splits.json."""
