@@ -11,6 +11,9 @@
    «16 500» -> «16500».
 6. Слово валюты сразу после числа удаляется: «500 тг», «500 тенге», «500 KZT» -> «500».
    Отдельно стоящее слово («Теңге» на вывеске) остаётся.
+8. Единица «за штуку» сразу после цены удаляется: «999 ₸/кг», «999 тг/кг», «999/кг» -> «999»
+   (кг, г, гр, л, мл, шт, kg, g, l, ml, pc, pcs; 23 ноября, задача 3.4). Только со слэшем:
+   «500 мл» на упаковке остаётся, это объём, а не цена за единицу.
 7. Казахские буквы НЕ заменяются на русские, латинские i/h/o НЕ заменяются на і/һ/о:
    подмена «қ» на «к» и есть та ошибка, которую мы измеряем. «ё» и «е» тоже различаются.
 
@@ -39,7 +42,7 @@ from pathlib import Path
 
 from kab.schemas import Annotation, RunRecord, ScoreRecord, TargetLang, TaskType
 
-SCORING_VERSION = "m1"
+SCORING_VERSION = "m2"  # m2: правило 8 (единица после цены)
 
 KAZAKH_SPECIFIC_LOWER = "әғқңөұүһі"
 KAZAKH_SPECIFIC = KAZAKH_SPECIFIC_LOWER + KAZAKH_SPECIFIC_LOWER.upper()
@@ -47,12 +50,17 @@ KAZAKH_SPECIFIC = KAZAKH_SPECIFIC_LOWER + KAZAKH_SPECIFIC_LOWER.upper()
 CURRENCY_WORDS = ("тг", "тенге", "теңге", "tenge", "teńge", "kzt")
 _SPACES = re.compile(r"\s+")
 _DIGIT_GROUP = re.compile(r"(?<=\d) (?=\d{3}(?!\d))")
+_PER_UNIT = re.compile(
+    r"(?<=\d)(\s*(?:" + "|".join(CURRENCY_WORDS) + r")\.?)?\s*/\s*"
+    r"(?:кг|гр|г|мл|л|шт|kg|ml|g|l|pcs|pc)\.?(?!\w)"
+)
 _CURRENCY_AFTER_NUMBER = re.compile(r"(?<=\d) ?(?:" + "|".join(CURRENCY_WORDS) + r")(?!\w)")
 
 
 def normalize(text: str) -> str:
-    """Правила 1–7 из docstring модуля. Одна и та же функция для модели и для разметки."""
+    """Правила 1–8 из docstring модуля. Одна и та же функция для модели и для разметки."""
     s = unicodedata.normalize("NFC", text).lower().replace("₸", " ")
+    s = _PER_UNIT.sub(lambda m: m.group(1) or "", s)  # правило 8, до пунктуации: нужен слэш
     s = "".join(c for c in s if not unicodedata.category(c).startswith("P"))
     s = _SPACES.sub(" ", s).strip()
     s = _DIGIT_GROUP.sub("", s)

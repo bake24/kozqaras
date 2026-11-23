@@ -83,6 +83,19 @@ def test_rule6_standalone_currency_word_kept() -> None:
     assert scoring.normalize("500 тгх") == "500 тгх"  # не слово валюты
 
 
+@pytest.mark.parametrize(
+    "raw", ["999 ₸/кг", "999 ₸/КГ", "999₸/кг", "999 тг/кг", "999/кг", "999 ₸ / кг.", "999 ₸/шт"]
+)
+def test_rule8_per_unit_suffix_after_price_removed(raw: str) -> None:
+    assert scoring.normalize(raw) == "999"
+
+
+def test_rule8_unit_without_slash_or_number_kept() -> None:
+    assert scoring.normalize("500 мл") == "500 мл"  # объём на упаковке, не цена за единицу
+    assert scoring.normalize("Өндіруші/Производитель") == "өндірушіпроизводитель"
+    assert scoring.normalize("999 ₸/кгх") == "999 кгх"  # не единица
+
+
 def test_rule7_lookalikes_are_not_merged() -> None:
     assert scoring.normalize("Қ") != scoring.normalize("К")
     assert scoring.normalize("і") != scoring.normalize("i")  # казахская і и латинская i
