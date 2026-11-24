@@ -110,8 +110,8 @@ models:
     group: kazakh
     adapter: transformers
     model_id: issai/Qolda
-    in_v0: true
-    notes: ISSAI, Apache 2.0. Кандидат в базу. Основа InternVL3.5, путь в GGUF под вопросом
+    in_v0: false
+    notes: ISSAI, Apache 2.0. В v0 вместо неё qolda-4b-q8 (решение 24 ноября)
 
   # Qolda локально через llama.cpp (23 ноября): ISSAI выложил issai/Qolda_GGUF с mmproj.
   # Q8_0 — почти без потерь против BF16 (8.6 GB не входит в RTX 5060 8 GB); Q4_K_M — для телефона (5.1).
@@ -131,12 +131,12 @@ models:
     adapter: openai_compat
     base_url: http://127.0.0.1:8080/v1
     model_id: issai/Qolda_GGUF@d59a178/Qolda-Q8_0.gguf
-    in_v0: false
+    in_v0: true  # решение 24 ноября: Q8 отвечает как F16 (пилот и OCRBench-Kazakh)
     extra:
       chat_template_kwargs: {enable_thinking: false}
       timeout_s: 300
       max_retries: 0
-    notes: Qolda 4.3B, GGUF Q8_0 + mmproj F16, llama-server локально; кандидат вместо qolda-4b в v0
+    notes: Qolda 4.3B, GGUF Q8_0 + mmproj F16, llama-server локально. Qolda в v0
 
   # Полная точность локально (23 ноября): Qolda-F16.gguf (8.05 GB, sha256 сверен, ревизия d59a178)
   # целиком в 8 GB VRAM не входит, поэтому часть слоёв на GPU (-ngl), остальное в RAM (mmap).

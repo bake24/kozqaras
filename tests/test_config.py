@@ -12,8 +12,9 @@ def test_repo_models_yaml_is_valid() -> None:
     models = load_models()
     keys = {m.key for m in models.models}
     assert {"gpt-6.2-sol", "gemini-4-carbon", "qolda-4b", "qwen3-vl-4b"} <= keys
-    # v0 по плану: 2 облачные + Qolda + Qwen3-VL 4B
-    assert sum(m.in_v0 for m in models.models) == 4
+    # v0 по плану: 2 облачные + Qolda + Qwen3-VL 4B; Qolda в сборке Q8 (решение 24 ноября)
+    v0 = {m.key for m in models.models if m.in_v0}
+    assert v0 == {"gpt-6.2-sol", "gemini-4-carbon", "qolda-4b-q8", "qwen3-vl-4b"}
 
 
 def test_every_model_builds_an_adapter() -> None:
