@@ -188,3 +188,67 @@ def test_cli_stats_refuses_mixed_annotation_versions(
     monkeypatch.setattr(paths, "RESULTS", tmp_path)
     r = CliRunner().invoke(app, ["stats", "a", "b", "--n-boot", "50"])
     assert r.exit_code == 1 and "разной разметке" in r.output
+
+
+def write_split(path: Path, images: dict[str, str]) -> None:
+    from kab.schemas import SplitManifest
+
+    m = SplitManifest(
+        version="s1",
+        seed=0,
+        created_at=datetime(2026, 11, 24, tzinfo=UTC),
+        ratios={"test": 0.6, "train": 0.3, "dev": 0.1},
+        groups={f"g_{i[-6:]}": s for i, s in images.items()},
+        images=images,
+    )
+    path.write_text(m.model_dump_json(), encoding="utf-8")
+
+
+def test_cli_stats_test_split_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_scores(tmp_path, "a", records("a"))
+    write_scores(tmp_path, "b", records("b"))
+    splits = tmp_path / "splits.json"
+    # kab_000005 размечено после заморозки: в таблицу не входит, но о нём сказано
+    write_split(
+        splits,
+        {"kab_000001": "test", "kab_000002": "test", "kab_000003": "test", "kab_000004": "train"},
+    )
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    monkeypatch.setattr(paths, "SPLITS_JSON", splits)
+    r = CliRunner().invoke(app, ["stats", "a", "b", "--split", "test", "--n-boot", "50"])
+    assert r.exit_code == 0, r.output
+    assert "часть test (разбиение s1)" in r.output and "Не в разбиении 1 фото" in r.output
+    out = json.loads((tmp_path / "stats" / "p1_all_test__a+b.json").read_text(encoding="utf-8"))
+    assert (out["split"], out["split_version"], out["unsplit_images"]) == (
+        "test",
+        "s1",
+        ["kab_000005"],
+    )
+    assert out["splits_sha256"] is not None
+    assert out["rows"][0]["total"]["n"] == 3  # только три фото из test
+    assert out["rows"][1]["total"]["value"] == pytest.approx(2 / 3)
+
+
+def test_cli_stats_split_needs_frozen_split(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_scores(tmp_path, "a", records("a"))
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    monkeypatch.setattr(paths, "SPLITS_JSON", tmp_path / "нет.json")
+    r = CliRunner().invoke(app, ["stats", "a", "--split", "test", "--n-boot", "50"])
+    assert r.exit_code == 1 and "kab split" in r.output
+
+
+def test_cli_stats_empty_part_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_scores(tmp_path, "a", records("a"))
+    splits = tmp_path / "splits.json"
+    write_split(splits, {"kab_000001": "test"})
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    monkeypatch.setattr(paths, "SPLITS_JSON", splits)
+    r = CliRunner().invoke(app, ["stats", "a", "--split", "dev", "--n-boot", "50"])
+    assert r.exit_code == 1 and "Нет строк" in r.output
+
+
+def test_stats_file_name_includes_part_unless_all() -> None:
+    assert paths.stats_file("p2", "all", ["a"]).name == "p2_all__a.json"
+    assert paths.stats_file("p2", "kk", ["a", "b"], split="test").name == "p2_kk_test__a+b.json"

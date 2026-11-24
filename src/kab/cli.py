@@ -365,17 +365,32 @@ def stats_cmd(
     ] = "all",
     n_boot: Annotated[int, typer.Option("--n-boot", help="Повторов бутстрепа")] = 1000,
     seed: Annotated[int, typer.Option(help="Сид бутстрепа")] = 0,
+    split: Annotated[
+        str, typer.Option(help="Часть разбиения: test (главная таблица), train, dev или all")
+    ] = "all",
 ) -> None:
     """3.6: главная таблица с интервалами 95% и парные сравнения -> results/stats/."""
     from datetime import datetime
 
+    from kab import split as sp
     from kab import stats
     from kab.schemas import ScoreRecord
-    from kab.storage import read_jsonl, write_json_atomic
+    from kab.storage import read_jsonl, sha256_file, write_json_atomic
 
     if question_lang not in ("kk", "ru", "all"):
         typer.echo("--question-lang: kk, ru или all", err=True)
         raise typer.Exit(1)
+    if split not in ("test", "train", "dev", "all"):
+        typer.echo("--split: test, train, dev или all", err=True)
+        raise typer.Exit(1)
+    frozen = None
+    if split != "all":
+        try:
+            frozen = sp.load_split(paths.SPLITS_JSON)
+        except sp.SplitError as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from None
+    unsplit: set[str] = set()
     data: dict[str, list[ScoreRecord]] = {}
     for key in models:
         path = paths.scores_file(key, prompt, paths.RESULTS)
@@ -383,7 +398,14 @@ def stats_cmd(
             typer.echo(f"Нет {path}: сначала kab score {key} --prompt {prompt}", err=True)
             raise typer.Exit(1)
         recs = read_jsonl(path, ScoreRecord)
-        data[key] = [r for r in recs if question_lang in ("all", r.question_lang.value)]
+        recs = [r for r in recs if question_lang in ("all", r.question_lang.value)]
+        if frozen is not None:
+            unsplit |= {r.image_id for r in recs if sp.part_of_image(frozen, r.image_id) is None}
+            recs = [r for r in recs if sp.part_of_image(frozen, r.image_id) == split]
+        data[key] = recs
+    if any(not v for v in data.values()):
+        typer.echo(f"Нет строк для таблицы (часть {split}, язык {question_lang})", err=True)
+        raise typer.Exit(1)
     versions = {(r.annotations_sha256, r.scoring_version) for v in data.values() for r in v}
     if len(versions) != 1:
         typer.echo(
@@ -408,7 +430,17 @@ def stats_cmd(
         for r in rows
     ]
     widths = [max(len(t[i]) for t in table) for i in range(len(header))]
-    typer.echo(f"Промпт {prompt}, язык вопроса {question_lang}, интервалы 95%, бутстреп по группам")
+    where = "все фото" if frozen is None else f"часть {split} (разбиение {frozen.version})"
+    typer.echo(
+        f"Промпт {prompt}, язык вопроса {question_lang}, {where}, "
+        "интервалы 95%, бутстреп по группам"
+    )
+    if unsplit:
+        typer.echo(
+            f"Не в разбиении {len(unsplit)} фото (размечены после заморозки): в таблицу не "
+            "вошли, сначала kab split",
+            err=True,
+        )
     for t in table:
         typer.echo("  ".join(v.ljust(w) for v, w in zip(t, widths, strict=True)).rstrip())
     pairs = []
@@ -421,13 +453,17 @@ def stats_cmd(
                 f"{a} − {b}: {p.diff:+.0%} [{p.lo:+.0%}, {p.hi:+.0%}], p = {p.p:.3f}, строк {p.n}"
             )
     (annotations_sha, scoring_version) = versions.pop()
-    out = paths.stats_file(prompt, question_lang, list(models), paths.RESULTS)
+    out = paths.stats_file(prompt, question_lang, list(models), paths.RESULTS, split)
     write_json_atomic(
         out,
         {
             "created_at": datetime.now().astimezone().isoformat(),
             "prompt_version": prompt,
             "question_lang": question_lang,
+            "split": split,
+            "split_version": frozen.version if frozen else None,
+            "splits_sha256": sha256_file(paths.SPLITS_JSON) if frozen else None,
+            "unsplit_images": sorted(unsplit),
             "n_boot": n_boot,
             "seed": seed,
             "alpha": stats.ALPHA,

@@ -88,16 +88,24 @@ def scores_file(model_key: str, prompt_version: str, results: Path = RESULTS) ->
 
 
 def stats_file(
-    prompt_version: str, question_lang: str, model_keys: list[str], results: Path = RESULTS
+    prompt_version: str,
+    question_lang: str,
+    model_keys: list[str],
+    results: Path = RESULTS,
+    split: str = "all",
 ) -> Path:
-    """results/stats/<промпт>_<язык>__<модель+модель…>.json: таблица 3.6.
+    """results/stats/<промпт>_<язык>[_<часть>]__<модель+модель…>.json: таблица 3.6.
 
     Набор моделей входит в имя в том порядке, в каком их передали (он задаёт знак a − b):
-    таблица по другому набору моделей не затирает эту.
+    таблица по другому набору моделей не затирает эту. Часть разбиения (test, train, dev)
+    входит в имя, если таблица не по всем фото.
     """
     if not model_keys:
         raise ValueError("Нужна хотя бы одна модель")
-    return results / "stats" / f"{prompt_version}_{question_lang}__{'+'.join(model_keys)}.json"
+    part = "" if split == "all" else f"_{split}"
+    return (
+        results / "stats" / f"{prompt_version}_{question_lang}{part}__{'+'.join(model_keys)}.json"
+    )
 
 
 def work_image(image_id: str, work: Path = WORK) -> Path:

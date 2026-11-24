@@ -288,6 +288,17 @@ def check_leaks(splits: Path = paths.SPLITS_JSON, inputs: Inputs | None = None) 
     return find_leaks(split, inputs or load_inputs())
 
 
+def load_split(path: Path = paths.SPLITS_JSON) -> SplitManifest:
+    if not path.is_file():
+        raise SplitError(f"Нет {path}: сначала kab split (4.6)")
+    return SplitManifest.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def part_of_image(split: SplitManifest, image_id: str) -> Split | None:
+    """Часть фото, записанная при заморозке; None — фото размечено после неё (kab split)."""
+    return split.images.get(image_id)
+
+
 def summary(split: SplitManifest, inputs: Inputs) -> list[str]:
     """Строки отчёта: доли по группам, фото и строкам разметки — по частям и слоям."""
     total = Counter(split.groups[g] for g in inputs.stratum if g in split.groups)
