@@ -245,6 +245,100 @@ def privacy(
         raise typer.Exit(1)
 
 
+@app.command("second-pack")
+def second_pack(
+    annotator: Annotated[str, typer.Option("--annotator", "-a", help="Код второго: A02")],
+) -> None:
+    """2.6: офлайн-пакет второй разметки (15% фото, размытые копии) -> data/second/*.zip."""
+    from kab import second
+
+    try:
+        archive = second.build_package(annotator)
+        images, _ = second.ensure_sample()
+    except second.SecondError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Фото в выборке: {len(images)} (data/manifests/second_sample.json)")
+    typer.echo(f"Пакет: {archive}")
+    typer.echo("Отправь архив второму разметчику лично, не в публичный сервис.")
+    typer.echo(f"Его файл ответов: uv run python -m kab second-import second_{annotator}.json")
+
+
+@app.command("second-import")
+def second_import(
+    answers_file: Annotated[Path, typer.Argument(help="Файл second_<код>.json от разметчика")],
+) -> None:
+    """2.6: проверить и записать ответы второго разметчика в annotations_second.jsonl."""
+    from kab import second
+
+    try:
+        saved, problems = second.import_answers(answers_file)
+    except (second.SecondError, ValueError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Записано строк: {saved}")
+    for p in problems:
+        typer.echo(f"  {p}")
+    if problems:
+        typer.echo(f"Не записано: {len(problems)} строк с ошибками", err=True)
+        raise typer.Exit(1)
+
+
+@app.command("errors")
+def errors_cmd(
+    models: Annotated[list[str], typer.Argument(help="Ключи моделей (после kab score)")],
+    prompt: Annotated[str, typer.Option(help="Версия промпта")] = "p2",
+    split: Annotated[str, typer.Option(help="Часть разбиения")] = "test",
+    n: Annotated[int, typer.Option("-n", help="Ошибок на модель")] = 50,
+    labeler: Annotated[str, typer.Option("--labeler", help="Код размечающего: A01")] = "A01",
+    port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8768,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Не открывать браузер")] = False,
+    summary_only: Annotated[
+        bool, typer.Option("--summary", help="Только сводка по типам, без страницы")
+    ] = False,
+) -> None:
+    """3.9: выборка ошибок из test и страница разметки по типам (модель на странице скрыта)."""
+    import webbrowser
+
+    from kab import errors
+    from kab.schemas import Split
+    from kab.storage import write_json_atomic
+
+    try:
+        part = Split(split)
+        samples = {}
+        for key in models:
+            samples[key], created = errors.ensure_sample(key, prompt, part, n)
+            state = "выбрано сейчас" if created else "выборка из файла"
+            typer.echo(f"{key}: {len(samples[key])} ошибок ({state})")
+    except (errors.ErrorsError, ValueError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    lpaths = {k: errors.labels_file(k, prompt, split) for k in models}
+    if summary_only:
+        report = {k: errors.summarize(samples[k], errors.load_labels(lpaths[k])) for k in models}
+        for k, s in report.items():
+            typer.echo(f"{k}: размечено {s['labeled']} из {s['sampled']}")
+            for t, c in s["by_type"].items():  # type: ignore[union-attr]
+                if c:
+                    typer.echo(f"  {t:18} {c}")
+        out = paths.RESULTS / "errors" / f"summary_{prompt}_{split}__{'+'.join(models)}.json"
+        write_json_atomic(out, {"prompt_version": prompt, "split": split, "models": report})
+        typer.echo(f"Записано: {out}")
+        return
+    server = errors.make_server(samples, lpaths, labeler, port=port)
+    typer.echo(f"Страница разбора ошибок: {server.url}")
+    typer.echo("Каждая отметка сразу пишется в results/errors/. Остановить: Ctrl+C.")
+    if not no_open:
+        webbrowser.open(server.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
 @app.command("privacy-review")
 def privacy_review(
     port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8767,

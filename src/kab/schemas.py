@@ -426,3 +426,75 @@ class ScoreRecord(_Record):
     @property
     def key(self) -> tuple[str, str, str]:
         return (self.image_id, self.template_id, self.question_lang.value)
+
+
+# ---------------------------------------------------------------- разбор ошибок (3.9)
+
+
+class ErrorType(StrEnum):
+    """Тип ошибки модели (задача 3.9). У одной ошибки может быть несколько типов.
+
+    Первые пять — из плана. Остальные добавлены 24 ноября, чтобы не сваливать в «другое»
+    частые случаи; annotation — спорная разметка: test по ответам моделей не правим.
+    """
+
+    KAZAKH_LETTER = "kazakh_letter"  # подмена казахской буквы: ә->а, қ->к, і->и …
+    WRONG_LANGUAGE = "wrong_language"  # ответ на другом языке, перевод надписи
+    HALLUCINATION = "hallucination"  # уверенно назвала то, чего на фото нет
+    WRONG_NUMBER = "wrong_number"  # неверное число, цена, сумма, номер
+    REFUSAL_READABLE = "refusal_readable"  # отказ, хотя ответ на фото читается
+    WRONG_TEXT = "wrong_text"  # прочитала другую надпись или другой предмет
+    PARTIAL = "partial"  # часть ответа или ответ с лишним текстом
+    FORMAT = "format"  # по смыслу верно, правила подсчёта не засчитали
+    ANNOTATION = "annotation"  # спорная разметка
+    OTHER = "other"
+
+
+class ErrorSample(_Record):
+    """Одна ошибка из выборки 3.9: results/errors/<модель>_<промпт>_<часть>.sample.jsonl."""
+
+    image_id: str = Field(pattern=IMAGE_ID_PATTERN)
+    template_id: str = Field(pattern=TEMPLATE_ID_PATTERN)
+    question_lang: QuestionLang
+    model_key: str
+    model_id: str = Field(min_length=1)
+    prompt_version: str
+    split: Split
+    seed: int
+    scoring_version: str
+    annotations_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    category: Category
+    target_lang: TargetLang
+    answerable: bool
+    question: str
+    answers: tuple[str, ...]
+    prediction: str
+    refused: bool
+    hallucinated: bool | None
+
+    @property
+    def key(self) -> tuple[str, str, str, str]:
+        return (self.model_key, self.image_id, self.template_id, self.question_lang.value)
+
+
+class ErrorLabel(_Record):
+    """Решение человека по одной ошибке: results/errors/<модель>_<промпт>_<часть>.labels.jsonl."""
+
+    image_id: str = Field(pattern=IMAGE_ID_PATTERN)
+    template_id: str = Field(pattern=TEMPLATE_ID_PATTERN)
+    question_lang: QuestionLang
+    model_key: str
+    types: tuple[ErrorType, ...] = Field(min_length=1)
+    note: str | None = None
+    labeler: str = Field(min_length=1)
+    labeled_at: datetime
+
+    @model_validator(mode="after")
+    def _types_unique(self) -> ErrorLabel:
+        if len(set(self.types)) != len(self.types):
+            raise ValueError("Тип ошибки указан дважды")
+        return self
+
+    @property
+    def key(self) -> tuple[str, str, str, str]:
+        return (self.model_key, self.image_id, self.template_id, self.question_lang.value)
