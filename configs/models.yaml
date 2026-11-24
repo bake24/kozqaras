@@ -177,8 +177,28 @@ models:
     base_url_env: VLLM_BASE_URL
     api_key_env: VLLM_API_KEY
     model_id: Qwen/Qwen3-VL-4B-Instruct
-    in_v0: true
-    notes: Apache 2.0. Кандидат в базу
+    in_v0: false
+    notes: Apache 2.0. Кандидат в базу. В v0 вместо неё qwen3-vl-4b-q8 (решение 24 ноября)
+
+  # Qwen3-VL-4B локально (3.7, 24 ноября), как Qolda: официальный Qwen/Qwen3-VL-4B-Instruct-GGUF,
+  # ревизия 1cd86af, Q8_0 + mmproj F16 (sha256 сверены) в data/models/qwen3-vl-4b-gguf/.
+  # Обе малые модели v0 идут в одном движке и одной сжатости: сравнение Qolda и Qwen честнее.
+  # Из Git Bash: MSYS_NO_PATHCONV=1 перед docker run.
+  #   docker run -d --name kab-qwen3vl --gpus all -p 127.0.0.1:8082:8080
+  #     -v C:/dev/kaz-assist-bench/data/models/qwen3-vl-4b-gguf:/models:ro <образ как у qolda-4b-q8>
+  #     -m /models/Qwen3VL-4B-Instruct-Q8_0.gguf --mmproj /models/mmproj-Qwen3VL-4B-Instruct-F16.gguf
+  #     --alias <model_id> -ngl 99 -c 8192 -np 1 --cache-ram 0 -ctk q8_0 -ctv q8_0 -fa on
+  #     --host 0.0.0.0 --port 8080
+  - key: qwen3-vl-4b-q8
+    group: small_open
+    adapter: openai_compat
+    base_url: http://127.0.0.1:8082/v1
+    model_id: Qwen/Qwen3-VL-4B-Instruct-GGUF@1cd86af/Qwen3VL-4B-Instruct-Q8_0.gguf
+    in_v0: true  # решение 24 ноября: локально вместо vLLM в облаке
+    extra:
+      timeout_s: 300
+      max_retries: 0
+    notes: Qwen3-VL 4B Instruct, GGUF Q8_0 + mmproj F16, llama-server локально. Qwen в v0
 
   - key: qwen3-vl-2b
     group: small_open
