@@ -421,7 +421,7 @@ def stats_cmd(
                 f"{a} − {b}: {p.diff:+.0%} [{p.lo:+.0%}, {p.hi:+.0%}], p = {p.p:.3f}, строк {p.n}"
             )
     (annotations_sha, scoring_version) = versions.pop()
-    out = paths.RESULTS / "stats" / f"{prompt}_{question_lang}.json"
+    out = paths.stats_file(prompt, question_lang, list(models), paths.RESULTS)
     write_json_atomic(
         out,
         {

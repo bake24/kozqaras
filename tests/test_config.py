@@ -69,9 +69,20 @@ def test_prompt_p1_has_all_languages() -> None:
     assert p.unanswerable[QuestionLang.KK] == "анықтау мүмкін емес"
 
 
-def test_local_qolda_has_thinking_off_and_listens_on_localhost() -> None:
-    m = load_models().get("qolda-4b-q8")
+@pytest.mark.parametrize("key", ["qolda-4b-q8", "qolda-4b-f16"])
+def test_local_qolda_has_thinking_off_and_listens_on_localhost(key: str) -> None:
+    m = load_models().get(key)
     # карточка Qolda требует явный enable_thinking; размышление выключаем, как у всех
     assert m.extra["chat_template_kwargs"] == {"enable_thinking": False}
     assert m.base_url is not None and m.base_url.startswith("http://127.0.0.1:")
     assert m.group.value != "cloud" and m.api_key_env is None
+
+
+def test_local_qolda_builds_differ_only_in_weights_file() -> None:
+    # F16 нужна как эталон для Q8: всё, кроме файла весов и порта, должно совпадать
+    mf = load_models()
+    q8, f16 = mf.get("qolda-4b-q8"), mf.get("qolda-4b-f16")
+    assert mf.params_for(q8) == mf.params_for(f16)
+    assert q8.extra["chat_template_kwargs"] == f16.extra["chat_template_kwargs"]
+    assert q8.model_id.rsplit("/", 1)[0] == f16.model_id.rsplit("/", 1)[0]
+    assert q8.base_url != f16.base_url

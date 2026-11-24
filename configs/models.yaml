@@ -138,6 +138,29 @@ models:
       max_retries: 0
     notes: Qolda 4.3B, GGUF Q8_0 + mmproj F16, llama-server локально; кандидат вместо qolda-4b в v0
 
+  # Полная точность локально (23 ноября): Qolda-F16.gguf (8.05 GB, sha256 сверен, ревизия d59a178)
+  # целиком в 8 GB VRAM не входит, поэтому часть слоёв на GPU (-ngl), остальное в RAM (mmap).
+  # Нужна, чтобы проверить, что Q8 отвечает так же, как полная модель. Тот же образ, порт 8081:
+  #   docker run -d --name kab-qolda-f16 --gpus all -p 127.0.0.1:8081:8080
+  #     -v C:/dev/kaz-assist-bench/data/models/qolda-gguf:/models:ro <образ как у qolda-4b-q8>
+  #     -m /models/Qolda-F16.gguf --mmproj /models/Qolda-mmproj-F16.gguf --alias <model_id>
+  #     -ngl 22 -c 8192 -np 1 --cache-ram 0 -ctk q8_0 -ctv q8_0 -fa on --host 0.0.0.0 --port 8080
+  # -ngl 22 (из 36 слоёв): VRAM 7.4 из 8.15 GB, контейнер 3.4 GB RAM, ~8 с на запрос пилота.
+  # Из Git Bash: MSYS_NO_PATHCONV=1 перед docker run, иначе /models превратится в путь Windows.
+  # Пилот 23 ноября: 124 из 132 ответов совпали с Q8 слово в слово, доля верных та же
+  # (p1 28% = 28%, p2 33% против 35%, p = 0.72).
+  - key: qolda-4b-f16
+    group: kazakh
+    adapter: openai_compat
+    base_url: http://127.0.0.1:8081/v1
+    model_id: issai/Qolda_GGUF@d59a178/Qolda-F16.gguf
+    in_v0: false
+    extra:
+      chat_template_kwargs: {enable_thinking: false}
+      timeout_s: 600
+      max_retries: 0
+    notes: Qolda 4.3B, GGUF F16 + mmproj F16, частично на GPU; эталон для проверки Q8
+
   - key: qolda-avl-9b
     group: kazakh
     adapter: openai_compat

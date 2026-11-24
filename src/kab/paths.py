@@ -87,6 +87,19 @@ def scores_file(model_key: str, prompt_version: str, results: Path = RESULTS) ->
     return results / model_key / f"{prompt_version}.scores.jsonl"
 
 
+def stats_file(
+    prompt_version: str, question_lang: str, model_keys: list[str], results: Path = RESULTS
+) -> Path:
+    """results/stats/<промпт>_<язык>__<модель+модель…>.json: таблица 3.6.
+
+    Набор моделей входит в имя в том порядке, в каком их передали (он задаёт знак a − b):
+    таблица по другому набору моделей не затирает эту.
+    """
+    if not model_keys:
+        raise ValueError("Нужна хотя бы одна модель")
+    return results / "stats" / f"{prompt_version}_{question_lang}__{'+'.join(model_keys)}.json"
+
+
 def work_image(image_id: str, work: Path = WORK) -> Path:
     """data/work/<image_id>.jpg: кадр без EXIF, с замазанными лицами и номерами (1.6).
 

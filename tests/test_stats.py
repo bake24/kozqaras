@@ -155,10 +155,28 @@ def test_cli_stats_writes_table_with_config(
     r = CliRunner().invoke(app, ["stats", "a", "b", "--n-boot", "200", "--seed", "7"])
     assert r.exit_code == 0, r.output
     assert "a − b:" in r.output and "100%" in r.output
-    out = json.loads((tmp_path / "stats" / "p1_all.json").read_text(encoding="utf-8"))
+    out = json.loads((tmp_path / "stats" / "p1_all__a+b.json").read_text(encoding="utf-8"))
     assert (out["seed"], out["n_boot"], out["resample_unit"]) == (7, 200, "group_id")
     assert out["model_ids"] == {"a": ["org/a"], "b": ["org/b"]}
     assert out["rows"][1]["total"]["value"] == pytest.approx(0.5)
+
+
+def test_cli_stats_other_model_set_keeps_earlier_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 23 ноября таблица Q8 против F16 затёрла таблицу пилота на трёх моделях (mistakes 30)
+    write_scores(tmp_path, "a", records("a"))
+    write_scores(tmp_path, "b", records("b"))
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    assert CliRunner().invoke(app, ["stats", "a", "b", "--n-boot", "50"]).exit_code == 0
+    assert CliRunner().invoke(app, ["stats", "b", "--n-boot", "50"]).exit_code == 0
+    names = sorted(p.name for p in (tmp_path / "stats").iterdir())
+    assert names == ["p1_all__a+b.json", "p1_all__b.json"]
+
+
+def test_stats_file_needs_models() -> None:
+    with pytest.raises(ValueError):
+        paths.stats_file("p1", "all", [])
 
 
 def test_cli_stats_refuses_mixed_annotation_versions(

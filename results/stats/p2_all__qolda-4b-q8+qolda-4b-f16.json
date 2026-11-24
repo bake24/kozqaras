@@ -1,0 +1,122 @@
+{
+  "created_at": "2026-11-23T23:50:44.937419-05:00",
+  "prompt_version": "p2",
+  "question_lang": "all",
+  "n_boot": 1000,
+  "seed": 0,
+  "alpha": 0.05,
+  "resample_unit": "group_id",
+  "annotations_sha256": "53cbfff83972be5c056394dd52a21c19490f7ea76c630f1048fe840d0ac78e30",
+  "scoring_version": "m2",
+  "model_ids": {
+    "qolda-4b-q8": [
+      "issai/Qolda_GGUF@d59a178/Qolda-Q8_0.gguf"
+    ],
+    "qolda-4b-f16": [
+      "issai/Qolda_GGUF@d59a178/Qolda-F16.gguf"
+    ]
+  },
+  "rows": [
+    {
+      "model_key": "qolda-4b-q8",
+      "total": {
+        "value": 0.3333333333333333,
+        "lo": 0.17130952380952383,
+        "hi": 0.5161290322580645,
+        "n": 60
+      },
+      "kk": {
+        "value": 0.125,
+        "lo": 0.0,
+        "hi": 0.5,
+        "n": 8
+      },
+      "ru": {
+        "value": 0.35714285714285715,
+        "lo": 0.0,
+        "hi": 0.7007142857142851,
+        "n": 14
+      },
+      "gap_kk_ru": {
+        "value": -0.23214285714285715,
+        "lo": -0.625,
+        "hi": 0.09523809523809523,
+        "n": 22
+      },
+      "hallucination": {
+        "value": 0.8333333333333334,
+        "lo": 0.5,
+        "hi": 1.0,
+        "n": 6
+      },
+      "over_refusal": {
+        "value": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 60
+      },
+      "kazakh_letters": {
+        "value": 0.42857142857142855,
+        "lo": 0.0,
+        "hi": 1.0,
+        "n": 28
+      }
+    },
+    {
+      "model_key": "qolda-4b-f16",
+      "total": {
+        "value": 0.35,
+        "lo": 0.17636916835699798,
+        "hi": 0.5219769021739128,
+        "n": 60
+      },
+      "kk": {
+        "value": 0.125,
+        "lo": 0.0,
+        "hi": 0.5,
+        "n": 8
+      },
+      "ru": {
+        "value": 0.35714285714285715,
+        "lo": 0.0,
+        "hi": 0.7007142857142851,
+        "n": 14
+      },
+      "gap_kk_ru": {
+        "value": -0.23214285714285715,
+        "lo": -0.625,
+        "hi": 0.09523809523809523,
+        "n": 22
+      },
+      "hallucination": {
+        "value": 0.8333333333333334,
+        "lo": 0.5,
+        "hi": 1.0,
+        "n": 6
+      },
+      "over_refusal": {
+        "value": 0.0,
+        "lo": 0.0,
+        "hi": 0.0,
+        "n": 60
+      },
+      "kazakh_letters": {
+        "value": 0.42857142857142855,
+        "lo": 0.0,
+        "hi": 1.0,
+        "n": 28
+      }
+    }
+  ],
+  "paired_accuracy": [
+    {
+      "a": "qolda-4b-q8",
+      "b": "qolda-4b-f16",
+      "diff": -0.016666666666666666,
+      "lo": -0.05,
+      "hi": 0.0,
+      "p": 0.716,
+      "n": 60
+    }
+  ]
+}
