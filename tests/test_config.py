@@ -67,3 +67,11 @@ def test_prompt_p1_has_all_languages() -> None:
     p = load_prompt("p1")
     assert set(p.system) == set(QuestionLang)
     assert p.unanswerable[QuestionLang.KK] == "анықтау мүмкін емес"
+
+
+def test_local_qolda_has_thinking_off_and_listens_on_localhost() -> None:
+    m = load_models().get("qolda-4b-q8")
+    # карточка Qolda требует явный enable_thinking; размышление выключаем, как у всех
+    assert m.extra["chat_template_kwargs"] == {"enable_thinking": False}
+    assert m.base_url is not None and m.base_url.startswith("http://127.0.0.1:")
+    assert m.group.value != "cloud" and m.api_key_env is None

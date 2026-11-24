@@ -113,6 +113,31 @@ models:
     in_v0: true
     notes: ISSAI, Apache 2.0. Кандидат в базу. Основа InternVL3.5, путь в GGUF под вопросом
 
+  # Qolda локально через llama.cpp (23 ноября): ISSAI выложил issai/Qolda_GGUF с mmproj.
+  # Q8_0 — почти без потерь против BF16 (8.6 GB не входит в RTX 5060 8 GB); Q4_K_M — для телефона (5.1).
+  # Сервер: llama.cpp в Docker Desktop (Windows Smart App Control не даёт запустить
+  # llama-server.exe). Образ закреплён по digest (сборка b12648, 23 ноября), GGUF в
+  # data/models/qolda-gguf/ (sha256 сверены с HF, ревизия d59a178):
+  #   docker run -d --name kab-qolda --gpus all -p 127.0.0.1:8080:8080
+  #     -v C:/dev/kaz-assist-bench/data/models/qolda-gguf:/models:ro
+  #     ghcr.io/ggml-org/llama.cpp@sha256:f8e7c336e3660804f6bc35a4147dbfdf1ddae9b7c3c50d412fab49b323e28fea
+  #     -m /models/Qolda-Q8_0.gguf --mmproj /models/Qolda-mmproj-F16.gguf --alias <model_id>
+  #     -ngl 99 -c 8192 -np 1 --cache-ram 0 -ctk q8_0 -ctv q8_0 -fa on --host 0.0.0.0 --port 8080
+  # -np 1 --cache-ram 0 обязательно: с 4 слотами и кешем в RAM контейнер падал по памяти,
+  # а ответы на повторе отличались (4 из 66). С этими флагами повтор совпал 66 из 66.
+  # Qolda требует явный enable_thinking (карточка модели): выключаем, как размышление у всех.
+  - key: qolda-4b-q8
+    group: kazakh
+    adapter: openai_compat
+    base_url: http://127.0.0.1:8080/v1
+    model_id: issai/Qolda_GGUF@d59a178/Qolda-Q8_0.gguf
+    in_v0: false
+    extra:
+      chat_template_kwargs: {enable_thinking: false}
+      timeout_s: 300
+      max_retries: 0
+    notes: Qolda 4.3B, GGUF Q8_0 + mmproj F16, llama-server локально; кандидат вместо qolda-4b в v0
+
   - key: qolda-avl-9b
     group: kazakh
     adapter: openai_compat
