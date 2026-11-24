@@ -29,7 +29,6 @@ pytestmark = pytest.mark.skipif(
         ".claude/settings.json",
         "docs/PLAN.md",
         "docs/handoff.md",
-        "docs/journal.md",
         "docs/mistakes.md",
     ],
 )
@@ -38,7 +37,9 @@ def test_sensitive_paths_are_ignored(path: str) -> None:
     assert r.returncode == 0, f"{path} НЕ в .gitignore"
 
 
-@pytest.mark.parametrize("path", [".env.example", "configs/models.yaml", "results/x/p1.jsonl"])
+@pytest.mark.parametrize(
+    "path", [".env.example", "configs/models.yaml", "results/x/p1.jsonl", "docs/journal.md"]
+)
 def test_project_files_are_not_ignored(path: str) -> None:
     r = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT, check=False)
     assert r.returncode == 1, f"{path} ошибочно игнорируется"
