@@ -32,6 +32,9 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict
+      # results/ — сырые ответы моделей: пробелы в них часть ответа, не трогаем
       - id: end-of-file-fixer
+        exclude: ^results/
       - id: trailing-whitespace
         args: ["--markdown-linebreak-ext=md"]
+        exclude: ^results/
