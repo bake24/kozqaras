@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from typer.testing import CliRunner
 
 from kab.cli import app
@@ -27,7 +28,16 @@ def test_intake_requires_capture() -> None:
     assert "--capture" in r.output
 
 
-def test_unimplemented_command_exits_2() -> None:
-    # Только команда, которая ещё не сделана: настоящие команды здесь трогали бы data/.
-    r = runner.invoke(app, ["split"])
-    assert r.exit_code == 2
+def test_unimplemented_task_exits_2() -> None:
+    # Незаконченная задача (NotImplementedError с номером) даёт код 2. Через _call, а не
+    # через команду: все команды уже настоящие и трогали бы data/ (split сделан 24 ноября).
+    import typer
+
+    from kab.cli import _call
+
+    def todo() -> None:
+        raise NotImplementedError("Задача 9.9: пример")
+
+    with pytest.raises(typer.Exit) as e:
+        _call(todo)
+    assert e.value.exit_code == 2

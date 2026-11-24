@@ -448,18 +448,42 @@ def stats_cmd(
 
 @app.command()
 def split() -> None:
-    """4.6: разбиение и заморозка splits.json."""
-    from kab.split import freeze_split
+    """4.6: разбиение и заморозка splits.json; повторный запуск добавляет только новые группы."""
+    from kab import split as sp
+    from kab.storage import sha256_file
 
-    _call(freeze_split)
+    try:
+        inputs = sp.load_inputs()
+        manifest, written = sp.freeze_split(paths.SPLITS_JSON, inputs=inputs)
+    except sp.SplitError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for line in sp.summary(manifest, inputs):
+        typer.echo(line)
+    sha = sha256_file(paths.SPLITS_JSON)
+    if written:
+        typer.echo(f"Записано: {paths.SPLITS_JSON}, версия {manifest.version}")
+        typer.echo(f"sha256 {sha} — записать в журнал")
+    else:
+        typer.echo(f"Новых групп нет, файл не менялся (версия {manifest.version}, sha256 {sha})")
+    leaks = sp.find_leaks(manifest, inputs)
+    if leaks:
+        typer.echo(f"Утечки: {len(leaks)} (kab check-leaks)", err=True)
+        raise typer.Exit(1)
 
 
 @app.command("check-leaks")
 def check_leaks() -> None:
-    """4.7: проверка утечек test -> train."""
+    """4.7: проверка утечек между test, train и dev. Код выхода 1, если есть."""
     from kab.split import check_leaks as _check
 
-    _call(_check)
+    leaks = _check(paths.SPLITS_JSON)
+    for line in leaks:
+        typer.echo(line)
+    if leaks:
+        typer.echo(f"Утечек: {len(leaks)}. Обучение не запускать.", err=True)
+        raise typer.Exit(1)
+    typer.echo("Утечек нет.")
 
 
 @app.command()

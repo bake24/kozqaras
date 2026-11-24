@@ -272,6 +272,11 @@ class SplitManifest(_Record):
     created_at: datetime
     ratios: dict[Split, float]
     groups: dict[str, Split]
+    # Часть каждого фото на момент назначения (4.7): после заморозки группы могут слиться
+    # (same_object_as), и без этой записи фото из test тихо уехало бы в train.
+    images: dict[str, Split] = Field(default_factory=dict)
+    # Группы, чья часть задана правилом, а не жребием: group_id -> причина (pilot, real_user).
+    pinned: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _ratios_sum_to_one(self) -> SplitManifest:

@@ -137,3 +137,9 @@ Did: froze p2 after a native speaker checked the Kazakh text. Ran Qwen3-VL-4B on
 Decided and why: the plan had Qwen on a rented GPU with vLLM. Running it locally is free, and both small models now share the engine and the quantization, so Qolda vs Qwen is a cleaner comparison. Cloud models wait until annotation is finished, since sol is estimated at $5.88 and that's over the $5 limit.
 Numbers: pilot p2: Qwen 63%, Qolda 33%, gemini 85%, sol 100% (sol and gemini inflated: the pilot annotations were corrected after seeing their answers). Repeat matched 66 of 66. Full run, preliminary, no split yet: Qwen 57% [51, 63], Qolda 38% [33, 44], paired gap 19 points, p < 0.001. Both make up an answer on most unanswerable photos (72% and 81%).
 Next: finish annotation, top up the small models, run sol and gemini on the full set once the cost is approved, then freeze the split (4.6, 4.7).
+
+## 2026-11-24 · Split frozen (tasks 4.6, 4.7)
+Did: wrote the split and the leak check. Groups, not photos, go to test 60%, train 30% and dev 10%, balanced inside each category and text language. Photos that were in the pilot always go to train, and photos from blind users go to test. Ran it on a scratch file first, then froze it.
+Decided and why: the dry run caught kab_000184. A blind user took it, but it was in the pilot I tuned the prompt on, so it can't be in test. I put it in train and wrote the decision down in the code; 3 of the 4 blind-user photos stay in test. Running the split again only adds new groups, so tomorrow's photos can join without moving anything.
+Numbers: version s1, 298 groups: test 178, train 93, dev 27 (187, 114 and 27 photos). Test has 51 Kazakh and 47 Russian text rows. No leaks. sha256 7ffe87b170dce0024cf2a73c155f74bd711f7a20f48fea97cb8de683f9df2621.
+Next: after the cloud run, the main table on the test part only. New photos: annotate, then kab split again.
