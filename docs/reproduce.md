@@ -38,7 +38,7 @@ prints their sha256. They should be:
 
 | File | sha256 |
 | --- | --- |
-| annotations.jsonl | `e5f2396e3a989cd59673c72c094f7e37186880ea9d916dbe8d852454419a4ed6` |
+| annotations.jsonl | `5ad4da292433e87a1dcba2fb9a70eadf1d707612589cb119fabe71cf55be17a6` |
 | splits.json | `7ffe87b170dce0024cf2a73c155f74bd711f7a20f48fea97cb8de683f9df2621` |
 
 These are the same hashes recorded in every score and table file in `results/`.

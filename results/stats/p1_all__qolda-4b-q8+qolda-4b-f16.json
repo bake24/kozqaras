@@ -1,12 +1,16 @@
 {
-  "created_at": "2026-11-23T23:50:43.849948-05:00",
+  "created_at": "2026-11-25T11:58:58.096069-05:00",
   "prompt_version": "p1",
   "question_lang": "all",
+  "split": "all",
+  "split_version": null,
+  "splits_sha256": null,
+  "unsplit_images": [],
   "n_boot": 1000,
   "seed": 0,
   "alpha": 0.05,
   "resample_unit": "group_id",
-  "annotations_sha256": "53cbfff83972be5c056394dd52a21c19490f7ea76c630f1048fe840d0ac78e30",
+  "annotations_sha256": "5ad4da292433e87a1dcba2fb9a70eadf1d707612589cb119fabe71cf55be17a6",
   "scoring_version": "m2",
   "model_ids": {
     "qolda-4b-q8": [

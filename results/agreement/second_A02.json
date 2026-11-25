@@ -1,9 +1,9 @@
 {
   "annotator": "A02",
-  "created_at": "2026-11-25T16:22:15.170610+00:00",
+  "created_at": "2026-11-25T16:59:32.073917+00:00",
   "threshold": 0.9,
   "scoring_version": "m2",
-  "main_sha256": "e5f2396e3a989cd59673c72c094f7e37186880ea9d916dbe8d852454419a4ed6",
+  "main_sha256": "5ad4da292433e87a1dcba2fb9a70eadf1d707612589cb119fabe71cf55be17a6",
   "second_sha256": "5adf4b2a685ea9f826133be20b67bb1771077cc723a9c8590fbdb66e02b5f337",
   "sample_images": 50,
   "pairs": 57,
