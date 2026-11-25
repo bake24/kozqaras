@@ -149,3 +149,29 @@ def test_consent_reads_codes_only(tmp_path: Path) -> None:
 def test_bad_version_name(inp: release.Inputs, tmp_path: Path, bad: str) -> None:
     with pytest.raises(release.ReleaseError):
         release.build_release(bad, inp, root=tmp_path)
+
+
+def test_round_trip_restores_annotations_and_split_byte_for_byte(
+    inp: release.Inputs, tmp_path: Path
+) -> None:
+    from kab.schemas import SplitManifest
+
+    inp.annotations = [inp.annotations[-1], *inp.annotations[:-1]]  # порядок не по id
+    inp.split = SplitManifest(
+        version="s1",
+        seed=0,
+        created_at=NOW,
+        ratios={Split.TEST: 0.6, Split.TRAIN: 0.3, Split.DEV: 0.1},
+        groups={"g_000001": Split.TEST},
+        images=dict(inp.images),
+    )
+    build(inp, tmp_path / "rel")
+    out = tmp_path / "manifests"
+    ann_path, split_path = release.import_release(tmp_path / "rel/v0", out)
+    kept = {f"kab_{n:06d}" for n in (1, 2, 3, 4)}
+    expected = "".join(a.model_dump_json() + chr(10) for a in inp.annotations if a.image_id in kept)
+    assert ann_path.read_text(encoding="utf-8") == expected
+    assert split_path is not None
+    assert SplitManifest.model_validate_json(split_path.read_text(encoding="utf-8")) == inp.split
+    with pytest.raises(release.ReleaseError, match="перезаписывать"):
+        release.import_release(tmp_path / "rel/v0", out)

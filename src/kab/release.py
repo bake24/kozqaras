@@ -41,7 +41,7 @@ from PIL import Image
 from kab import paths
 from kab.annotating import load_rows
 from kab.audit import is_retired
-from kab.schemas import Annotation, ManifestRow, PrivacyRow, Split
+from kab.schemas import Annotation, ManifestRow, PrivacyRow, Split, SplitManifest
 from kab.split import load_split
 from kab.storage import read_csv, read_jsonl, sha256_file, write_json_atomic, write_text_atomic
 
@@ -81,6 +81,7 @@ class Inputs:
     consent: dict[str, bool]  # код фотографа -> согласие CC BY 4.0
     work: Path
     sha256: dict[str, str] = field(default_factory=dict)  # входные файлы
+    split: SplitManifest | None = None  # целиком в release.json: from-release восстановит его
 
 
 def read_consent(path: Path = paths.MANIFESTS / "photographers.csv") -> dict[str, bool]:
@@ -111,6 +112,7 @@ def load_inputs() -> Inputs:
         consent=read_consent(),
         work=paths.WORK,
         sha256={k: sha256_file(p) for k, p in files.items()},
+        split=split,
     )
 
 
@@ -251,6 +253,12 @@ def build_release(
             for p, r in plan.rows.items()
         },
         "skipped": plan.skipped,
+        # для kab from-release: исходный порядок строк разметки и разбиение целиком,
+        # чтобы восстановленные файлы совпали байт в байт (и их sha256 в results/)
+        "annotation_order": [
+            [a.image_id, a.template_id] for a in inp.annotations if a.image_id in plan.sources
+        ],
+        "split_manifest": inp.split.model_dump(mode="json") if inp.split else None,
         "ready": not blockers,
         "blockers": blockers,
         "manual_checks": list(MANUAL_CHECKS),
@@ -423,3 +431,35 @@ Photos and annotations: CC BY 4.0.
 
 [YOUR TEXT: citation / DOI.]
 """
+
+
+# --- Обратный импорт для воспроизведения ------------------------------------------------
+
+
+def import_release(release_dir: Path, out_dir: Path = paths.MANIFESTS) -> tuple[Path, Path | None]:
+    """Выгрузка -> annotations.jsonl и splits.json, как у автора. Существующие не перезаписывает."""
+    meta = json.loads((release_dir / "release.json").read_text(encoding="utf-8"))
+    if meta.get("format") != FORMAT:
+        raise ReleaseError(f"Это не выгрузка {FORMAT}: {release_dir}")
+    ann_out, split_out = out_dir / "annotations.jsonl", out_dir / "splits.json"
+    for f in (ann_out, split_out):
+        if f.exists():
+            raise ReleaseError(f"{f} уже есть: перезаписывать не буду, укажи другой --out")
+    by_key: dict[tuple[str, str], Annotation] = {}
+    for d in SPLIT_DIRS.values():
+        mf = release_dir / d / "metadata.jsonl"
+        for line in mf.read_text(encoding="utf-8").splitlines() if mf.is_file() else ():
+            row = json.loads(line)
+            image = {k: row[k] for k in ("image_id", "group_id", "category", "capture", "city")}
+            for q in row["questions"]:
+                a = Annotation(**image, photographer=row["photographer"], **q)
+                by_key[(a.image_id, a.template_id)] = a
+    order = [tuple(k) for k in meta["annotation_order"]]
+    if set(order) != set(by_key):
+        raise ReleaseError("metadata.jsonl не совпадает с release.json: выгрузка повреждена")
+    text = "".join(by_key[k].model_dump_json() + "\n" for k in order)  # type: ignore[index]
+    write_text_atomic(ann_out, text)
+    if meta.get("split_manifest") is None:
+        return ann_out, None
+    write_json_atomic(split_out, SplitManifest.model_validate(meta["split_manifest"]))
+    return ann_out, split_out

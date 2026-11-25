@@ -285,6 +285,40 @@ def second_import(
         raise typer.Exit(1)
 
 
+@app.command("from-release")
+def from_release_cmd(
+    release_dir: Annotated[Path, typer.Argument(help="Папка выгрузки (скачанный датасет)")],
+    out: Annotated[Path, typer.Option(help="Куда писать")] = paths.MANIFESTS,
+) -> None:
+    """4.11: для воспроизведения: выгрузка -> annotations.jsonl и splits.json (без перезаписи)."""
+    from kab import release
+    from kab.storage import sha256_file
+
+    try:
+        written = release.import_release(release_dir, out)
+    except (release.ReleaseError, OSError, ValueError, KeyError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for f in written:
+        if f is not None:
+            typer.echo(f"Записано: {f}  sha256 {sha256_file(f)}")
+
+
+@app.command("leaderboard")
+def leaderboard_cmd(
+    stats_file: Annotated[Path, typer.Argument(help="results/stats/<p>_<lang>_test__….json")],
+) -> None:
+    """4.11: таблица лидеров results/leaderboard.md из файла kab stats --split test."""
+    from kab import leaderboard
+
+    try:
+        out = leaderboard.build(stats_file)
+    except (leaderboard.LeaderboardError, KeyError, ValueError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Записано: {out}")
+
+
 @app.command("release")
 def release_cmd(
     version: Annotated[str, typer.Argument(help="Имя выгрузки: v0")] = "v0",
