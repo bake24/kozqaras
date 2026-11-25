@@ -5,7 +5,7 @@
 
 data/release/<версия>/
   README.md              карточка датасета: YAML-шапка Hugging Face, техническая часть,
-                         места [YOUR TEXT] для человека (что это, как собирали, ограничения)
+                         тексты CARD_* (что это, как собирали, ограничения; проверяет человек)
   train/ validation/ test/
     kab_XXXXXX.jpg       копия из data/work/ байт в байт (без метаданных, лица и номера размыты)
     metadata.jsonl       формат imagefolder: строка = одно фото, вопросы списком `questions`
@@ -51,7 +51,7 @@ SPLIT_DIRS = {Split.TRAIN: "train", Split.DEV: "validation", Split.TEST: "test"}
 CONSENT_YES = frozenset({"yes", "да", "true", "1"})
 MANUAL_CHECKS = (
     "4.9: второй человек вручную просмотрел приватность всех фото выгрузки",
-    "Тексты карточки [YOUR TEXT] написаны человеком",
+    "Тексты карточки CARD_* проверены человеком, мест [YOUR TEXT] не осталось",
 )
 QUESTION_FIELDS = (
     "template_id",
@@ -306,8 +306,102 @@ FIELDS = [
 ]
 
 
+# Тексты карточки для v0 (25 ноября: черновик Claude по просьбе человека, человек проверяет).
+# Цифры в них относятся к v0; при новой выгрузке их нужно сверить с таблицами выше.
+CARD_NAME = "Kozqaras"
+
+CARD_INTRO = """\
+Kozqaras is a small benchmark of everyday photos from Almaty, Kazakhstan, taken the way
+a blind person would take them: one shot, without looking at the screen, wherever the
+phone happens to point. Each photo comes with a question a blind user might ask (what
+does this sign say, what is the price, what amount is on the payment screen), asked in
+Kazakh and in Russian, and the answer written exactly as it appears in the photo. Some
+questions have no answer in the photo, and the right response is to say so. The
+benchmark is for evaluating vision-language models on Kazakh text in real conditions,
+especially small models that could run offline on a phone."""
+
+CARD_COLLECTION = """\
+Two sighted photographers (F01, F02) took the photos in Almaty, 321 of 328 in November
+2026, on their own phones. They followed a short capture protocol
+([docs/capture_protocol.md](https://github.com/bake24/kozqaras/blob/main/docs/capture_protocol.md),
+in Russian): point the phone roughly at the object without looking at the screen, one
+shot with no retakes, one hand, light as it is, three distances (in hand, arm's length,
+2–5 metres). For about one object in five they took a second shot with the needed text
+out of frame or covered; these give the questions without an answer. 324 photos are
+`blind_like`. 4 photos are marked `real_user`: [YOUR TEXT: who took them].
+
+Photos were sent as originals, not through a messenger's photo mode, and added to the
+collection with a checksum. Each photo was sorted by hand into one of eight categories.
+Not photographed: close-up faces, children, personal documents, screens with other
+people's data, people in pharmacies and clinics. Both photographers gave written consent
+to publish their photos under CC BY 4.0."""
+
+CARD_ANNOTATION = """\
+One annotator (A01) wrote all questions and answers. Questions come from a fixed list of
+templates with fixed wording in Kazakh, Russian and English
+([configs/question_templates.yaml](https://github.com/bake24/kozqaras/blob/main/configs/question_templates.yaml)),
+and answers follow a written guide
+([docs/annotation_guide.md](https://github.com/bake24/kozqaras/blob/main/docs/annotation_guide.md),
+in Russian). An answer is written exactly as in the photo; other acceptable readings are
+listed as variants. Every row is checked by a validator before it is saved (Kazakh
+letters, template text, language codes).
+
+A second annotator (A02) annotated a random 15% sample, 50 photos and 57 questions,
+without seeing A01's answers. Two annotations agree when both say the question is
+answerable (or both say it is not) and share at least one answer after normalization.
+
+- Round 1: 50 of 57 agree, 88% [77, 94] (95% Wilson interval); Cohen's kappa for the
+  answerable decision 0.57. 5 of the 7 disagreements were package photos that show
+  several fitting answers.
+- We then added a rule: for package names, prices, item names and device brands, every
+  fitting readable answer in the photo is an accepted variant. A01 re-checked 108
+  questions under this rule, and A02 re-annotated the sample.
+- Round 2: 56 of 57 agree, 98% [91, 100]; kappa 1.00.
+
+Round 2 is not independent of the rule change, so both rounds are reported. Before the
+second annotation, A02 had seen model answers for 4 of the 50 photos while reviewing
+model errors. The capture conditions (`conditions`) agree exactly for only 53% of
+questions; treat them as rough labels."""
+
+CARD_PRIVACY = """\
+Before release, a second person reviewed all 328 published photos by hand (November 25,
+2026). To ask for a photo to be removed, open a discussion in the Community tab of this
+dataset or an issue in the [GitHub repository](https://github.com/bake24/kozqaras) with
+its `image_id`. Removed photos are left out of the next release."""
+
+CARD_LIMITATIONS = """\
+- One city (Almaty), two photographers, two phones (both iPhones).
+- 324 of 328 photos are `blind_like`: sighted people imitating how a blind person shoots.
+  This is not the same as photos taken by blind users, and we do not know how large the
+  difference is.
+- The categories and question templates were chosen by us, not by blind users.
+- Small: 328 photos, 380 questions. On the test split a single model's accuracy has a
+  95% interval of about ±6 points; for subgroups such as Kazakh text it is much wider.
+- One main annotator. Exact match after normalization counts some correct answers in an
+  unusual format as wrong.
+
+Do not use the dataset:
+
+- to identify people, places or vehicles;
+- to train or tune on the test split: the published results depend on it;
+- as evidence that a model is safe to use for money or medicine without a human check."""
+
+CARD_CITATION = """\
+No DOI yet. Until then:
+
+```bibtex
+@misc{kozqaras2026,
+  title  = {Kozqaras: everyday photos from Kazakhstan taken the way a blind person would},
+  author = {[YOUR TEXT: your name]},
+  year   = {2026},
+  url    = {https://huggingface.co/datasets/Bake24/kozqaras},
+  note   = {Release v0}
+}
+```"""
+
+
 def dataset_card(plan: Plan, inp: Inputs, version: str) -> str:
-    """README.md для Hugging Face. Цифры считаются из выгрузки; тексты [YOUR TEXT] пишет человек."""
+    """README.md для Hugging Face. Цифры считаются из выгрузки; тексты — CARD_*."""
     all_rows = [r for p in SPLIT_DIRS for r in plan.rows[p]]
     qs = [(r, q) for r in all_rows for q in r["questions"]]  # type: ignore[attr-defined]
     n_img, n_q = len(all_rows), len(qs)
@@ -335,7 +429,7 @@ def dataset_card(plan: Plan, inp: Inputs, version: str) -> str:
             "language:",
             "- kk",
             "- ru",
-            'pretty_name: "[YOUR TEXT: dataset name]"',
+            f'pretty_name: "{CARD_NAME}"',
             f"size_categories:\n- {_size_category(n_img)}",
             "task_categories:",
             "- visual-question-answering",
@@ -345,9 +439,9 @@ def dataset_card(plan: Plan, inp: Inputs, version: str) -> str:
     )
     return f"""{header}
 
-# [YOUR TEXT: dataset name]
+# {CARD_NAME}
 
-[YOUR TEXT: one paragraph. What this is and who it is for.]
+{CARD_INTRO}
 
 Release `{version}`, frozen split `{inp.split_version}`. {n_img} photos, {n_q} questions.
 
@@ -398,17 +492,17 @@ Phones: {", ".join(f"{k} ({v})" for k, v in phones.most_common())}.
 
 ## Collection
 
-[YOUR TEXT: who took the photos, where, when, how (capture protocol), consent.]
+{CARD_COLLECTION}
 
 ## Annotation
 
-[YOUR TEXT: annotation guide, double annotation and agreement.]
+{CARD_ANNOTATION}
 
 ## Privacy
 
 Every photo was re-encoded without EXIF, XMP or GPS. Faces and licence plates were
 detected automatically and blurred, and every photo was then reviewed by hand.
-[YOUR TEXT: second review (task 4.9), how to request removal of a photo.]
+{CARD_PRIVACY}
 
 ## Evaluation
 
@@ -420,8 +514,7 @@ Full rules and code: https://github.com/bake24/kozqaras.
 
 ## Limitations and intended use
 
-[YOUR TEXT: known biases (one city, phones, share of blind-like capture by sighted people),
-what the dataset must not be used for.]
+{CARD_LIMITATIONS}
 
 ## License
 
@@ -429,7 +522,7 @@ Photos and annotations: CC BY 4.0.
 
 ## Citation
 
-[YOUR TEXT: citation / DOI.]
+{CARD_CITATION}
 """
 
 

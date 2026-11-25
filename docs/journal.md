@@ -149,3 +149,20 @@ Did: ran GPT-6.2 sol and Gemini 4 carbon on all 380 annotation rows with the fro
 Decided and why: the table only uses test photos, so nothing it reports was used to tune the prompt or the scoring rules. The error page hides which model gave the answer, so the error type doesn't depend on the name. The second annotator works remotely, so they get blurred copies and a page that runs without internet, and never see the first answers.
 Numbers: test, 376 rows per model: sol 85% [78, 90], gemini 77% [71, 84], Qwen3-VL-4B 55% [48, 61], Qolda 38% [31, 45]; every pair differs at p < 0.001. Cost: sol $6.68, gemini $3.17. About $1.10 of the gemini cost was a duplicate run: the previous session's run was still alive when I resumed it.
 Next: label the 97 errors by type, get the second annotation back, top up tomorrow's photos with kab split.
+
+## 2026-11-25 · Error labels and second annotation (tasks 3.9, 2.6, 2.7)
+Did: labeled all 47 test errors of sol and 50 sampled errors of Qwen3-VL-4B by type (A01). A02 reviewed these labels and changed 8. A02 did the second annotation of a 15% sample, 50 photos and 57 questions, without seeing my answers. Most round-1 disagreements were packages with several fitting names on one photo, so we added a rule: for package names, prices, item names and device brands every fitting readable answer is a variant. I re-checked 108 questions under it, A02 re-annotated the sample, and all scores were recomputed for free from the stored answers.
+Decided and why: the rule only covers packages, prices and brands; for read questions the largest text stays the answer, because there "read the largest text" has one answer. kab_000201 and 382 changed after I had seen model answers during error labeling; I kept them because they follow from the general rule, and the report says so. A02 had seen model answers for 4 of the 50 sample photos.
+Numbers: agreement round 1 88% [77, 94], kappa 0.57; round 2 98% [91, 100], kappa 1.00. Test: sol 85% [79, 90], gemini 78% [72, 84], Qwen 55% [49, 62], Qolda 39% [32, 46]; sol − gemini +6.6 [+2.6, +10.6], p = 0.002.
+Next: privacy review, consents, publication.
+
+## 2026-11-25 · Ready to publish v0 (tasks 1.9, 4.9, 4.10, 4.11)
+Did: a second person checked privacy on all 328 published photos. Both photographers gave consent for CC BY 4.0. Added the MIT license for the code and rewrote the author email in git history to the GitHub noreply address before the repo goes public. Created the dataset repo Bake24/kozqaras on Hugging Face. At my request Claude drafted the README, the dataset card texts and the interpretation part of the error analysis (4.2); I review them before publishing.
+Decided and why: banknotes and coins stay in the dataset: Art. 8(2) of the Kazakhstan copyright law says money is not a copyright object (I read the WIPO Lex text; the counterfeiting article of the Criminal Code was not checked). MIT over Apache 2.0, since a patent clause does nothing for a benchmark.
+Numbers: release v0: 328 photos, 380 questions (train 114/131, validation 27/34, test 187/215).
+Next: upload to the private HF repo, look at it, then make both public.
+
+## 2026-11-25 · task 4.4, numbers for the essay (preliminary, 328 photos)
+1. On 328 everyday photos from Almaty taken the way a blind person takes them, the best cloud model (GPT-6.2 sol) answers 85% [79, 90] of test questions correctly, and the best small open model (Qwen3-VL-4B) 55% [49, 62].
+2. The Kazakh model Qolda (4B) gets 39% [32, 46] and reads Kazakh text correctly in 11% [2, 20] of cases, against 79% [65, 90] for GPT-6.2 sol.
+3. When there is nothing to read in the photo, small models still give an answer 84–92% of the time, and the best cloud model 38% [20, 56]: for a blind user this is the most dangerous error, because there is no way to check it.

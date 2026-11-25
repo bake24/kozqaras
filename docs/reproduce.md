@@ -90,6 +90,6 @@ timestamp.
 
 - Re-running the models needs the prompt-ready images and the privacy records the
   runner checks. In v0 those inputs come from the authors' private pipeline, so
-  re-running from the public release is not supported yet. [YOUR TEXT: plan for v1, if any.]
+  re-running from the public release is not supported yet. It is planned for v1.
 - Cloud model answers can change over time even with the same model ID. The answers
   used in the paper are the ones stored in `results/`.
