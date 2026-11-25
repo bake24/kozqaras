@@ -193,3 +193,69 @@ def test_import_refuses_main_annotator_and_foreign_files(env: dict[str, Path]) -
     bad.write_text(json.dumps({"format": "что-то другое"}), encoding="utf-8")
     with pytest.raises(second.SecondError):
         do_import(env, bad)
+
+
+# --- 2.6: подсчёт совпадений -----------------------------------------------------------
+
+
+def nope(n: int, template_id: str = "signs.read_kk", annotator: str = "A01") -> Annotation:
+    return ann(
+        n, template_id, answerable=False, answers=[], task_type="unanswerable", annotator=annotator
+    )
+
+
+def yes_no(n: int, answer: str, annotator: str = "A01") -> Annotation:
+    return ann(n, "access.steps", target_lang="none", answers=[answer], annotator=annotator)
+
+
+def test_normalized_variant_overlap_counts_as_agreement() -> None:
+    m = ann(1, answers=["ДӘРІХАНА", "Дәріхана №1"])
+    assert second.disagreement(m, ann(1, answers=["дәріхана №1."], annotator="A02"), False) is None
+    assert second.disagreement(m, ann(1, answers=["ДАРИХАНА"], annotator="A02"), False) == "answer"
+    assert second.disagreement(m, nope(1, annotator="A02"), False) == "answerable"
+    assert second.disagreement(nope(1), nope(1, annotator="A02"), False) is None
+    assert second.disagreement(yes_no(2, "no"), yes_no(2, "no", "A02"), True) is None
+    assert second.disagreement(yes_no(2, "no"), yes_no(2, "yes", "A02"), True) == "answer"
+
+
+def test_wilson_and_kappa() -> None:
+    lo, hi = second.wilson(12, 50)
+    assert round(100 * lo) == 14 and round(100 * hi) == 37
+    assert second.wilson(0, 0) == (0.0, 1.0)
+    assert second.cohen_kappa([(True, True), (False, False)]) == 1.0
+    assert second.cohen_kappa([(True, True), (True, True)]) is None  # все «да»: не определена
+    k = second.cohen_kappa([(True, True), (True, False), (False, False), (False, False)])
+    assert k is not None and abs(k - 0.5) < 1e-9
+
+
+def test_agreement_by_task_type_flags_ambiguous_type_and_lists_missing() -> None:
+    main = [ann(n) for n in range(1, 11)] + [yes_no(11, "no"), yes_no(12, "yes"), ann(99)]
+    sec = [ann(n, answers=["ДӘРІХАНА-СЕКРЕТ"], annotator="A02") for n in range(1, 10)]
+    sec += [yes_no(11, "yes", "A02"), yes_no(12, "yes", "A02"), ann(99, annotator="A03")]
+    images = [f"kab_{n:06d}" for n in (*range(1, 13), 99)]
+    out = second.compute_agreement(main, sec, images, TEMPLATES)
+    r = out["A02"]
+    assert r["pairs"] == 11 and r["missing"] == [
+        "kab_000010 signs.read_kk",
+        "kab_000099 signs.read_kk",
+    ]
+    assert r["total"]["agree"] == 10
+    assert r["by_task_type"]["read_text"]["below_threshold"] is False  # 9 из 9
+    assert r["by_task_type"]["yes_no"]["below_threshold"] is True  # 1 из 2
+    assert [d["image_id"] for d in r["disagreements"]] == ["kab_000011"]
+    assert out["A03"]["pairs"] == 1  # каждый второй разметчик считается отдельно
+
+
+def test_report_written_with_hashes(tmp_path: Path) -> None:
+    main, sec = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+    main.write_text(ann(1).model_dump_json() + "\n", encoding="utf-8")
+    sec.write_text(nope(1, annotator="A02").model_dump_json() + "\n", encoding="utf-8")
+    sample = tmp_path / "s.json"
+    sample.write_text(json.dumps({"images": ["kab_000001"]}), encoding="utf-8")
+    written = second.agreement_report(main, sec, sample, results=tmp_path / "results")
+    r = json.loads(written["A02"].read_text(encoding="utf-8"))
+    assert written["A02"].name == "second_A02.json"
+    assert r["total"]["share"] == 0.0 and r["reasons"] == {"answerable": 1}
+    assert len(r["main_sha256"]) == 64 and r["scoring_version"]
+    with pytest.raises(second.SecondError):
+        second.agreement_report(main, tmp_path / "нет.jsonl", sample, results=tmp_path)

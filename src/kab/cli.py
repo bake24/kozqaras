@@ -6,12 +6,13 @@
 
 from __future__ import annotations
 
+import json
 import platform
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -282,6 +283,46 @@ def second_import(
     if problems:
         typer.echo(f"Не записано: {len(problems)} строк с ошибками", err=True)
         raise typer.Exit(1)
+
+
+@app.command("second-agree")
+def second_agree() -> None:
+    """2.6: доля совпадений основной и второй разметки -> results/agreement/second_<код>.json."""
+    from kab import second
+
+    try:
+        written = second.agreement_report()
+    except second.SecondError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for annotator, path in written.items():
+        r = json.loads(path.read_text(encoding="utf-8"))
+
+        def line(name: str, s: dict[str, Any]) -> str:
+            if not s["n"]:
+                return f"  {name:16s} нет пар"
+            flag = "  НИЖЕ ПОРОГА" if s["below_threshold"] else ""
+            return (
+                f"  {name:16s} {s['agree']:3d}/{s['n']:<3d} {100 * s['share']:5.1f}% "
+                f"[{100 * s['lo']:.0f}, {100 * s['hi']:.0f}]{flag}"
+            )
+
+        typer.echo(f"{annotator}: пар {r['pairs']}, порог {100 * r['threshold']:.0f}%")
+        typer.echo(line("всего", r["total"]))
+        typer.echo(line("строго (1-й)", r["strict_primary"]))
+        kappa = r["answerable_kappa"]
+        typer.echo(f"  каппа «есть ответ»: {'—' if kappa is None else f'{kappa:.2f}'}")
+        typer.echo("По типу вопроса:")
+        for k, s in r["by_task_type"].items():
+            typer.echo(line(k, s))
+        typer.echo("По категории:")
+        for k, s in r["by_category"].items():
+            typer.echo(line(k, s))
+        typer.echo(line("язык ответа", r["target_lang"]))
+        typer.echo(line("условия", r["conditions_exact"]))
+        if r["missing"]:
+            typer.echo(f"Не размечено вторым: {len(r['missing'])}")
+        typer.echo(f"Расхождения: {len(r['disagreements'])}, файл {path}")
 
 
 @app.command("errors")
