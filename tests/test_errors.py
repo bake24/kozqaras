@@ -255,3 +255,40 @@ def test_page_hides_the_model_and_saves_labels(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_import_review_writes_only_changed_rows_as_the_new_labeler(tmp_path: Path) -> None:
+    samples = {
+        "a": errors.select_errors([score(1, model="a")], ANNS, split_of({1: "test"}), Split.TEST),
+        "b": errors.select_errors([score(2, model="b")], ANNS, split_of({2: "test"}), Split.TEST),
+    }
+    lpaths = {k: tmp_path / f"{k}.labels.jsonl" for k in samples}
+    sa, sb = samples["a"][0], samples["b"][0]
+    errors.save_label(sa, ["kazakh_letter"], "ә -> а", "A01", lpaths["a"], now=NOW)
+    errors.save_label(sb, ["wrong_text"], None, "A01", lpaths["b"], now=NOW)
+    export = tmp_path / "error_review.jsonl"
+    rows = [
+        {"id": errors._item_id(sa), "types": ["kazakh_letter"], "note": "ә -> а"},
+        {"id": errors._item_id(sb), "types": ["annotation"], "note": "спорная разметка"},
+    ]
+    export.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    later = datetime(2026, 11, 25, tzinfo=UTC)
+    changed = errors.import_review(export, samples, lpaths, "A02", now=later)
+    assert len(changed) == 1
+    a = next(iter(errors.load_labels(lpaths["a"]).values()))
+    b = next(iter(errors.load_labels(lpaths["b"]).values()))
+    assert (a.labeler, a.labeled_at) == ("A01", NOW)
+    assert (b.labeler, b.types, b.note) == ("A02", ("annotation",), "спорная разметка")
+    assert errors.import_review(export, samples, lpaths, "A02", now=later) == []
+
+
+def test_import_review_rejects_rows_from_another_sample(tmp_path: Path) -> None:
+    samples = {
+        "a": errors.select_errors([score(1, model="a")], ANNS, split_of({1: "test"}), Split.TEST)
+    }
+    lpaths = {"a": tmp_path / "a.labels.jsonl"}
+    export = tmp_path / "x.jsonl"
+    export.write_text(json.dumps({"id": "000000000000", "types": ["other"]}) + "\n", "utf-8")
+    with pytest.raises(errors.ErrorsError):
+        errors.import_review(export, samples, lpaths, "A02")
+    assert not lpaths["a"].exists()

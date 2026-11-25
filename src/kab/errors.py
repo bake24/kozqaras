@@ -196,6 +196,48 @@ def save_label(
     return label
 
 
+def import_review(
+    export_path: Path,
+    samples: dict[str, list[ErrorSample]],
+    labels_paths: dict[str, Path],
+    labeler: str,
+    now: datetime | None = None,
+) -> list[ErrorLabel | None]:
+    """Переносит выгрузку страницы (строки с id, types, note) в файлы отметок.
+
+    Строка находится по id страницы (_item_id). Записываются только строки, где типы или
+    заметка отличаются от сохранённых: их автор — labeler. Остальные отметки не трогаются,
+    поэтому повторный импорт того же файла ничего не меняет. Неизвестный id — ошибка,
+    до записи.
+    """
+    by_id = {_item_id(s): s for v in samples.values() for s in v}
+    rows = [
+        json.loads(x) for x in export_path.read_text(encoding="utf-8").splitlines() if x.strip()
+    ]
+    unknown = [str(r.get("id")) for r in rows if str(r.get("id")) not in by_id]
+    if unknown:
+        raise ErrorsError(f"В выгрузке есть строки не из этой выборки: {', '.join(unknown[:5])}")
+    current: dict[tuple[str, str, str, str], ErrorLabel] = {}
+    for p in labels_paths.values():
+        current.update(load_labels(p))
+    changed: list[ErrorLabel | None] = []
+    for r in rows:
+        s = by_id[str(r["id"])]
+        types = [str(t) for t in r.get("types") or []]
+        note = (r.get("note") or "").strip() or None
+        old = current.get(s.key)
+        if (
+            old is not None
+            and sorted(t.value for t in old.types) == sorted(types)
+            and (old.note == note)
+        ):
+            continue
+        if old is None and not types:
+            continue
+        changed.append(save_label(s, types, note, labeler, labels_paths[s.model_key], now))
+    return changed
+
+
 def summarize(
     samples: list[ErrorSample], labels: dict[tuple[str, str, str, str], ErrorLabel]
 ) -> dict[str, object]:

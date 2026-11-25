@@ -403,6 +403,10 @@ def errors_cmd(
     summary_only: Annotated[
         bool, typer.Option("--summary", help="Только сводка по типам, без страницы")
     ] = False,
+    import_file: Annotated[
+        Path | None,
+        typer.Option("--import", help="Выгрузка страницы (jsonl): записать отличия от --labeler"),
+    ] = None,
 ) -> None:
     """3.9: выборка ошибок из test и страница разметки по типам (модель на странице скрыта)."""
     import webbrowser
@@ -422,6 +426,14 @@ def errors_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from None
     lpaths = {k: errors.labels_file(k, prompt, split) for k in models}
+    if import_file is not None:
+        try:
+            changed = errors.import_review(import_file, samples, lpaths, labeler)
+        except (errors.ErrorsError, ValueError, OSError) as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(1) from None
+        typer.echo(f"Изменено отметок: {len(changed)} (автор {labeler}); остальные не тронуты")
+        return
     if summary_only:
         report = {k: errors.summarize(samples[k], errors.load_labels(lpaths[k])) for k in models}
         for k, s in report.items():
