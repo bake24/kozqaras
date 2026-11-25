@@ -285,6 +285,38 @@ def second_import(
         raise typer.Exit(1)
 
 
+@app.command("release")
+def release_cmd(
+    version: Annotated[str, typer.Argument(help="Имя выгрузки: v0")] = "v0",
+) -> None:
+    """4.10: собрать датасет для Hugging Face в data/release/<версия>/ (только локально)."""
+    from kab import release
+
+    try:
+        report = release.build_release(version)
+    except (release.ReleaseError, OSError, ValueError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for part, c in report["counts"].items():  # type: ignore[union-attr]
+        typer.echo(f"  {part:10s} фото {c['images']:4d}  вопросов {c['questions']:4d}")
+    skipped: dict[str, str] = report["skipped"]  # type: ignore[assignment]
+    if skipped:
+        typer.echo(f"Не вошло: {len(skipped)}")
+        for image_id, why in sorted(skipped.items()):
+            typer.echo(f"  {image_id}: {why}")
+    typer.echo(f"Выгрузка: {release.RELEASE / version}")
+    if report["ready"]:
+        typer.echo("Данные готовы к публикации. Ещё вручную:")
+    else:
+        typer.echo("НЕ ГОТОВО к публикации:")
+        for b in report["blockers"]:  # type: ignore[union-attr]
+            typer.echo(f"  {b}")
+        typer.echo("И вручную:")
+    for m in report["manual_checks"]:  # type: ignore[union-attr]
+        typer.echo(f"  {m}")
+    typer.echo("Ничего не отправлено. Публикация только по явной команде после 4.9.")
+
+
 @app.command("second-agree")
 def second_agree() -> None:
     """2.6: доля совпадений основной и второй разметки -> results/agreement/second_<код>.json."""
