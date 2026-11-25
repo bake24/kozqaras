@@ -20,6 +20,12 @@
 - без --execute только план. С --execute оценка стоимости должна быть не больше
   max_usd (по умолчанию $5, CLAUDE.md); у облачной модели оценка обязательна;
   во время прогона считается фактическая цена (usage.cost): больше max_usd — остановка;
+- фото уходит модели, только если у него есть копия в data/work/ и человек отметил
+  проверку размытия (privacy.jsonl reviewed=true): иначе прогон не начнётся (mistakes 32);
+- один прогон на файл результатов: при отправке рядом лежит <файл>.lock с pid, временем
+  старта и отметкой после каждого ответа. Второй запуск при свежем замке отказывается;
+  замок без отметок дольше LOCK_STALE_S считается брошенным и забирается (mistakes 36:
+  два прогона gemini шли одновременно и дублировали ответы);
 - после MAX_CONSECUTIVE_ERRORS ошибок подряд прогон останавливается
   (неверный ключ, кончился баланс, провайдер лёг);
 - значения ключей вырезаются из текста ошибок до записи в файл.
@@ -33,7 +39,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+import os
 import re
 import time
 from collections import defaultdict
@@ -60,6 +68,9 @@ DEFAULT_LANGS = (QuestionLang.KK, QuestionLang.RU)
 PILOT_MAX_IMAGES = 30  # подбор промпта: 30 пилотных фото (план, задача 3.4)
 MAX_USD_WITHOUT_CONFIRMATION = 5.0  # CLAUDE.md: дороже $5 за запуск — только с подтверждения
 MAX_CONSECUTIVE_ERRORS = 5
+# Замок прогона считается брошенным, если его не обновляли дольше этого. Больше любой паузы
+# процесса: таймаут запроса до 600 с, паузы после 429 — минуты.
+LOCK_STALE_S = 30 * 60
 SAMPLE_SEED = 0
 ERROR_MAX_CHARS = 500
 LOCAL_TZ = ZoneInfo("Asia/Almaty")
@@ -100,6 +111,7 @@ class RunPlan:
     retry: int  # из todo: ключи, у которых в файле только ошибка
     excluded_test_images: int  # фото из split=test, скрытые от чернового промпта
     missing_images: tuple[str, ...]  # нет файла в data/work/
+    unreviewed_images: tuple[str, ...] = ()  # размытие не проверено человеком (privacy.jsonl)
 
     @property
     def total(self) -> int:
@@ -212,6 +224,7 @@ def plan_run(
     results_dir: Path = paths.RESULTS,
     work_dir: Path = paths.WORK,
     splits_path: Path = paths.SPLITS_JSON,
+    privacy_path: Path = paths.PRIVACY_JSONL,
     seed: int = SAMPLE_SEED,
 ) -> RunPlan:
     """Что будет отправлено. Ничего не отправляет и не пишет."""
@@ -252,6 +265,8 @@ def plan_run(
             todo.append(job)
 
     missing = tuple(sorted({j.annotation.image_id for j in todo if not j.image_path.is_file()}))
+    reviewed = _reviewed_images(privacy_path)
+    unreviewed = tuple(sorted({j.annotation.image_id for j in todo} - reviewed))
     return RunPlan(
         model=cfg,
         model_id=model_id,
@@ -266,7 +281,17 @@ def plan_run(
         retry=retry,
         excluded_test_images=hidden,
         missing_images=missing,
+        unreviewed_images=unreviewed,
     )
+
+
+def _reviewed_images(privacy_path: Path) -> set[str]:
+    """Фото, у которых человек отметил проверку размытия."""
+    if not privacy_path.is_file():
+        return set()
+    from kab.schemas import PrivacyRow
+
+    return {r.image_id for r in read_jsonl(privacy_path, PrivacyRow) if r.reviewed}
 
 
 def format_plan(plan: RunPlan) -> str:
@@ -287,6 +312,11 @@ def format_plan(plan: RunPlan) -> str:
         lines.append(
             f"Нет в data/work/: {len(plan.missing_images)} фото, например "
             f"{', '.join(plan.missing_images[:3])}. Сначала kab privacy (1.6)."
+        )
+    if plan.unreviewed_images:
+        lines.append(
+            f"Размытие не проверено: {len(plan.unreviewed_images)} фото, например "
+            f"{', '.join(plan.unreviewed_images[:3])}. Сначала kab privacy-review."
         )
     return "\n".join(lines)
 
@@ -382,7 +412,70 @@ def execute(
             f"(например {plan.missing_images[0]}). "
             "Модели получают только кадры после kab privacy (1.6)."
         )
+    if plan.unreviewed_images:
+        raise RunError(
+            f"Размытие не проверено у {len(plan.unreviewed_images)} фото "
+            f"(например {plan.unreviewed_images[0]}): сначала kab privacy-review."
+        )
     check_budget(plan, max_usd)
+    with RunLock(lock_path(plan.out_path), now) as lock:
+        return _send(plan, adapter, lock, max_usd, max_consecutive_errors, secrets, on_record, now)
+
+
+def lock_path(out_path: Path) -> Path:
+    return out_path.with_name(out_path.name + ".lock")
+
+
+class RunLock:
+    """Один прогон на файл результатов. Замок обновляется после каждого ответа."""
+
+    def __init__(self, path: Path, now: Callable[[], datetime] = _now) -> None:
+        self.path, self.now = path, now
+
+    def _payload(self, started: str) -> str:
+        return json.dumps(
+            {"pid": os.getpid(), "started_at": started, "beat_at": self.now().isoformat()}
+        )
+
+    def __enter__(self) -> RunLock:
+        path = paths.ensure_writable(self.path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            age = time.time() - path.stat().st_mtime
+            if age < LOCK_STALE_S:
+                try:
+                    info = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    info = {}
+                raise RunError(
+                    f"Этот файл уже пишет другой прогон (pid {info.get('pid', '?')}, начат "
+                    f"{info.get('started_at', '?')}, последний ответ {age / 60:.0f} мин назад): "
+                    f"{path}. Дождись его конца или убедись, что процесса нет, и удали замок."
+                )
+            path.unlink()  # брошенный замок: процесс умер, не убрав его
+        self.started = self.now().isoformat()
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)  # гонка двух запусков
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(self._payload(self.started))
+        return self
+
+    def beat(self) -> None:
+        self.path.write_text(self._payload(self.started), encoding="utf-8")
+
+    def __exit__(self, *exc: object) -> None:
+        self.path.unlink(missing_ok=True)
+
+
+def _send(
+    plan: RunPlan,
+    adapter: Adapter,
+    lock: RunLock,
+    max_usd: float,
+    max_consecutive_errors: int,
+    secrets: Iterable[str],
+    on_record: Callable[[RunRecord], None] | None,
+    now: Callable[[], datetime],
+) -> RunStats:
     secrets = tuple(secrets)
     stats = RunStats()
     streak = 0
@@ -404,6 +497,7 @@ def execute(
         else:
             rec = _record(plan, job, completion, None, completion.latency_s, now)
         append_jsonl(plan.out_path, [rec])
+        lock.beat()
         stats.sent += 1
         if on_record is not None:
             on_record(rec)

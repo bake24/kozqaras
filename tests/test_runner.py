@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -14,7 +15,7 @@ import yaml
 
 from kab import paths, runner
 from kab.adapters.base import Completion, VisionRequest
-from kab.schemas import QuestionLang, RunRecord
+from kab.schemas import PrivacyRow, QuestionLang, RunRecord
 from kab.storage import read_jsonl
 
 LANGS = (QuestionLang.KK, QuestionLang.RU)
@@ -83,6 +84,8 @@ def env(tmp_path: Path) -> dict[str, Any]:
     work.mkdir()
     for a in ANNOTATIONS:
         (work / f"{a['image_id']}.jpg").write_bytes(b"jpeg")
+    privacy = tmp_path / "privacy.jsonl"
+    write_privacy(privacy, sorted({a["image_id"] for a in ANNOTATIONS}))
     e: dict[str, Any] = {
         "annotations_path": ann,
         "models_path": tmp_path / "models.yaml",
@@ -90,9 +93,26 @@ def env(tmp_path: Path) -> dict[str, Any]:
         "results_dir": tmp_path / "results",
         "work_dir": work,
         "splits_path": tmp_path / "splits.json",
+        "privacy_path": privacy,
     }
     write_models(e)
     return e
+
+
+def write_privacy(path: Path, reviewed: list[str], unreviewed: list[str] = ()) -> None:
+    rows = [
+        PrivacyRow(
+            image_id=i,
+            raw_sha256="0" * 64,
+            width=10,
+            height=10,
+            detector="test",
+            reviewed=i in reviewed,
+            processed_at=datetime(2026, 11, 23, tzinfo=UTC),
+        )
+        for i in [*reviewed, *unreviewed]
+    ]
+    path.write_text("".join(r.model_dump_json() + "\n" for r in rows), encoding="utf-8")
 
 
 def write_models(e: dict[str, Any], **override: Any) -> None:
@@ -390,3 +410,65 @@ def test_real_cost_cap_stops_the_run(env: dict[str, Any]) -> None:
     assert stats.stopped and "потрачено" in stats.stopped  # защита по факту срабатывает
     assert stats.sent == 3 and stats.spent_usd == pytest.approx(0.06)
     assert results(env)[0].finish_reason == "stop"
+
+
+# ---------------------------------------------------------------- приватность и замок
+
+
+def test_unreviewed_photo_blocks_execute(env: dict[str, Any]) -> None:
+    # mistakes 32: фото вернули из исключённых, размытие никто не проверял
+    ids = sorted({a["image_id"] for a in ANNOTATIONS})
+    write_privacy(env["privacy_path"], ids[1:], unreviewed=ids[:1])
+    p = plan(env)
+    assert p.unreviewed_images == (ids[0],)
+    assert "Размытие не проверено: 1 фото" in runner.format_plan(p)
+    fake = FakeAdapter()
+    with pytest.raises(runner.RunError, match="privacy-review"):
+        runner.execute(p, fake)
+    assert not fake.calls
+
+
+def test_no_privacy_file_means_nothing_is_reviewed(env: dict[str, Any]) -> None:
+    env["privacy_path"].unlink()
+    assert len(plan(env).unreviewed_images) == len({a["image_id"] for a in ANNOTATIONS})
+
+
+def lock_of(env: dict[str, Any]) -> Path:
+    return runner.lock_path(env["results_dir"] / "fake-cloud" / "p1.jsonl")
+
+
+def test_second_run_on_the_same_file_is_refused(env: dict[str, Any]) -> None:
+    # mistakes 36: два прогона gemini писали в один файл и дублировали ответы
+    lock = lock_of(env)
+    lock.parent.mkdir(parents=True)
+    lock.write_text(json.dumps({"pid": 4242, "started_at": "2026-11-25T03:00"}), encoding="utf-8")
+    fake = FakeAdapter()
+    with pytest.raises(runner.RunError, match="pid 4242"):
+        runner.execute(plan(env), fake)
+    assert not fake.calls and lock.exists()  # чужой замок не трогаем
+
+
+def test_stale_lock_is_taken_over(env: dict[str, Any]) -> None:
+    lock = lock_of(env)
+    lock.parent.mkdir(parents=True)
+    lock.write_text("{}", encoding="utf-8")
+    old = lock.stat().st_mtime - runner.LOCK_STALE_S - 60
+    os.utime(lock, (old, old))
+    assert runner.execute(plan(env), FakeAdapter(), now=fixed_now).sent == 10
+    assert not lock.exists()
+
+
+def test_lock_is_held_during_the_run_and_removed_after(env: dict[str, Any]) -> None:
+    seen: list[bool] = []
+    runner.execute(plan(env), FakeAdapter(), on_record=lambda _: seen.append(lock_of(env).exists()))
+    assert seen and all(seen) and not lock_of(env).exists()
+
+
+def test_lock_is_removed_when_the_run_fails(env: dict[str, Any]) -> None:
+    class Todo:
+        def complete(self, request: VisionRequest) -> Completion:
+            raise NotImplementedError("Задача 3.2")
+
+    with pytest.raises(NotImplementedError):
+        runner.execute(plan(env), Todo())
+    assert not lock_of(env).exists()
