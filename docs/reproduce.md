@@ -7,11 +7,11 @@ without calling any model. This costs nothing and takes about a minute.
 ## Requirements
 
 - Python 3.11+ and [uv](https://docs.astral.sh/uv/)
-- The dataset release `v0`: [YOUR TEXT: Hugging Face hub id]
+- The dataset release `v0`: [Bake24/kozqaras](https://huggingface.co/datasets/Bake24/kozqaras)
 
 ```bash
-git clone [YOUR TEXT: repository URL]
-cd kaz-assist-bench
+git clone https://github.com/bake24/kozqaras.git
+cd kozqaras
 uv sync
 ```
 
@@ -24,7 +24,7 @@ Download the dataset folder (README.md, release.json, train/, validation/, test/
 `data/release/v0/`, for example:
 
 ```bash
-uv run --with huggingface_hub hf download [YOUR TEXT: hub id] --repo-type dataset --local-dir data/release/v0
+uv run --with huggingface_hub hf download Bake24/kozqaras --repo-type dataset --local-dir data/release/v0
 ```
 
 Then:

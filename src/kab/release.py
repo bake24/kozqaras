@@ -360,7 +360,7 @@ have two (read the Kazakh text, read the Russian text).
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("[YOUR TEXT: hub id]")  # or load_dataset("imagefolder", data_dir="{version}")
+ds = load_dataset("Bake24/kozqaras")  # or load_dataset("imagefolder", data_dir="{version}")
 row = ds["test"][0]
 row["image"], row["questions"][0]["question_kk"], row["questions"][0]["answers"]
 ```
@@ -416,7 +416,7 @@ Answers are compared after normalization: Unicode NFC, lower case, ₸ and punct
 removed, whitespace collapsed (also inside numbers: "16 500" = "16500"), a currency word
 or a per-unit suffix right after a price removed ("500 тг", "999 ₸/кг"). Kazakh letters are never
 mapped to Russian ones (қ is not к): that substitution is one of the errors measured.
-Full rules and code: [YOUR TEXT: repository link].
+Full rules and code: https://github.com/bake24/kozqaras.
 
 ## Limitations and intended use
 
