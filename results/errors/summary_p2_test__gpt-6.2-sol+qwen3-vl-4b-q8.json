@@ -4,37 +4,103 @@
   "models": {
     "gpt-6.2-sol": {
       "sampled": 47,
-      "labeled": 0,
+      "labeled": 47,
       "by_type": {
         "kazakh_letter": 0,
-        "wrong_language": 0,
-        "hallucination": 0,
-        "wrong_number": 0,
-        "refusal_readable": 0,
-        "wrong_text": 0,
-        "partial": 0,
-        "format": 0,
+        "wrong_language": 2,
+        "hallucination": 13,
+        "wrong_number": 1,
+        "refusal_readable": 1,
+        "wrong_text": 12,
+        "partial": 8,
+        "format": 8,
         "annotation": 0,
-        "other": 0
+        "other": 3
       },
-      "by_target_lang": {}
+      "by_target_lang": {
+        "cyr": {
+          "other": 1
+        },
+        "digits": {
+          "hallucination": 4,
+          "format": 4,
+          "wrong_number": 1,
+          "wrong_text": 1
+        },
+        "kk": {
+          "wrong_language": 2,
+          "partial": 2,
+          "wrong_text": 6,
+          "other": 1,
+          "hallucination": 4
+        },
+        "latin": {
+          "partial": 4,
+          "format": 2,
+          "wrong_text": 1
+        },
+        "none": {
+          "hallucination": 4,
+          "other": 1
+        },
+        "ru": {
+          "wrong_text": 4,
+          "refusal_readable": 1,
+          "partial": 2,
+          "format": 2,
+          "hallucination": 1
+        }
+      }
     },
     "qwen3-vl-4b-q8": {
       "sampled": 50,
-      "labeled": 0,
+      "labeled": 50,
       "by_type": {
-        "kazakh_letter": 0,
-        "wrong_language": 0,
-        "hallucination": 0,
-        "wrong_number": 0,
+        "kazakh_letter": 4,
+        "wrong_language": 3,
+        "hallucination": 9,
+        "wrong_number": 2,
         "refusal_readable": 0,
-        "wrong_text": 0,
-        "partial": 0,
-        "format": 0,
+        "wrong_text": 12,
+        "partial": 11,
+        "format": 4,
         "annotation": 0,
-        "other": 0
+        "other": 9
       },
-      "by_target_lang": {}
+      "by_target_lang": {
+        "cyr": {
+          "other": 1
+        },
+        "digits": {
+          "format": 3,
+          "wrong_number": 2,
+          "wrong_text": 1,
+          "hallucination": 1
+        },
+        "kk": {
+          "wrong_text": 4,
+          "other": 5,
+          "format": 1,
+          "partial": 5,
+          "kazakh_letter": 4,
+          "hallucination": 3
+        },
+        "latin": {
+          "other": 1,
+          "partial": 1
+        },
+        "none": {
+          "hallucination": 5,
+          "wrong_language": 1,
+          "other": 1
+        },
+        "ru": {
+          "wrong_text": 7,
+          "partial": 5,
+          "wrong_language": 2,
+          "other": 1
+        }
+      }
     }
   }
 }
