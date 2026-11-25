@@ -235,3 +235,27 @@ def test_server_page_state_and_save(server, env) -> None:
         token=server.token,
     )
     assert status == 200 and json.loads(body) == {"deleted": True}
+
+
+def test_only_templates_shows_just_labeled_questions_of_those_templates(env) -> None:
+    _save(env)
+    body = {"image_id": "kab_000005", "template_id": "packages.name", "answers": ["Rakhat"]}
+    save_annotation(env["out"], env["manifest"], TEMPLATES, body | {"target_lang": "latin"}, "A01")
+    srv = make_server(
+        "A01",
+        manifest=env["manifest"],
+        raw_dir=env["raw"],
+        port=0,
+        out=env["out"],
+        only=["packages.name"],
+    )
+    try:
+        state = srv.state()
+        assert [p["image_id"] for p in state["photos"]] == ["kab_000005"]
+        assert state["required"] == {"kab_000005": ["packages.name"]}
+    finally:
+        srv.server_close()
+    with pytest.raises(ValueError):
+        make_server(
+            "A01", manifest=env["manifest"], raw_dir=env["raw"], port=0, only=["нет.такого"]
+        )

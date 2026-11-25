@@ -181,9 +181,11 @@ class AnnotationServer(SortingServer):
         templates: Path,
         annotator: str,
         main: Path | None,
+        only: frozenset[str] | None = None,
     ) -> None:
         super().__init__(manifest, raw_dir, port, handler=_AnnotateHandler)
         self.out, self.templates_path, self.annotator, self.main = out, templates, annotator, main
+        self.only = only
 
     def state(self) -> dict[str, object]:
         templates = load_templates(self.templates_path)
@@ -193,6 +195,12 @@ class AnnotationServer(SortingServer):
             required = {}
             for r in load_rows(self.main):
                 if r.image_id in photos and r.annotator != self.annotator:
+                    required.setdefault(r.image_id, []).append(r.template_id)
+            photos = {k: v for k, v in photos.items() if k in required}
+        elif self.only:  # проверка своей разметки: только уже размеченные вопросы этих шаблонов
+            required = {}
+            for r in load_rows(self.out):
+                if r.image_id in photos and r.template_id in self.only:
                     required.setdefault(r.image_id, []).append(r.template_id)
             photos = {k: v for k, v in photos.items() if k in required}
         return {
@@ -270,12 +278,30 @@ def make_server(
     templates: Path = QUESTION_TEMPLATES_YAML,
     out: Path | None = None,
     main: Path = ANNOTATIONS_JSONL,
+    only: list[str] | None = None,
 ) -> AnnotationServer:
-    """Сервер разметки. second=True пишет вторую разметку и сверяется с main."""
+    """Сервер разметки. second=True пишет вторую разметку и сверяется с main.
+
+    only: показать только уже размеченные вопросы этих шаблонов (проверка по новому правилу).
+    """
     if not ANNOTATOR_CODE.match(annotator):
         raise ValueError(f"Код разметчика вида A01, а не {annotator!r}")
+    if only:
+        known = {tp.id for tp in load_templates(templates).templates}
+        bad = [x for x in only if x not in known]
+        if bad:
+            raise ValueError(f"Нет таких шаблонов: {', '.join(bad)}")
+        if second:
+            raise ValueError("--template только для основной разметки")
     if out is None:
         out = ANNOTATIONS_SECOND_JSONL if second else ANNOTATIONS_JSONL
     return AnnotationServer(
-        manifest, raw_dir, port, out, templates, annotator, main if second else None
+        manifest,
+        raw_dir,
+        port,
+        out,
+        templates,
+        annotator,
+        main if second else None,
+        frozenset(only) if only else None,
     )

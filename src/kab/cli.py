@@ -189,6 +189,10 @@ def annotate(
     ] = False,
     port: Annotated[int, typer.Option(help="Порт страницы на этом компьютере")] = 8766,
     no_open: Annotated[bool, typer.Option("--no-open", help="Не открывать браузер")] = False,
+    template: Annotated[
+        list[str] | None,
+        typer.Option("--template", "-t", help="Только размеченные вопросы этого шаблона"),
+    ] = None,
 ) -> None:
     """2.3: страница разметки. Работает только на этом компьютере."""
     import webbrowser
@@ -199,7 +203,7 @@ def annotate(
         typer.echo("Манифеста нет: сначала uv run python -m kab audit", err=True)
         raise typer.Exit(1)
     try:
-        server = make_server(annotator, second=second, port=port)
+        server = make_server(annotator, second=second, port=port, only=template)
     except ValueError as e:
         typer.echo(f"{e}. Пример: uv run python -m kab annotate --annotator A01", err=True)
         raise typer.Exit(2) from None
