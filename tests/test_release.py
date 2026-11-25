@@ -134,7 +134,7 @@ def test_card_has_hub_header_counts_and_placeholders(inp: release.Inputs, tmp_pa
     assert "4 photos, 5 questions" in card
     assert "| photos | 1 | 1 | 2 | 4 |" in card
     assert "# Kozqaras" in card and "## Collection\n\nTwo sighted photographers" in card
-    assert card.count("[YOUR TEXT") == 2  # кто снял real_user, имя в цитировании
+    assert "[YOUR TEXT" not in card
 
 
 def test_consent_reads_codes_only(tmp_path: Path) -> None:

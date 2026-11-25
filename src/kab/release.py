@@ -321,20 +321,21 @@ benchmark is for evaluating vision-language models on Kazakh text in real condit
 especially small models that could run offline on a phone."""
 
 CARD_COLLECTION = """\
-Two sighted photographers (F01, F02) took the photos in Almaty, 321 of 328 in November
-2026, on their own phones. They followed a short capture protocol
+Two sighted photographers (F01, F02) took 324 of the photos in Almaty, almost all in
+November 2026, on two iPhones. They followed a short capture protocol
 ([docs/capture_protocol.md](https://github.com/bake24/kozqaras/blob/main/docs/capture_protocol.md),
 in Russian): point the phone roughly at the object without looking at the screen, one
 shot with no retakes, one hand, light as it is, three distances (in hand, arm's length,
-2–5 metres). For about one object in five they took a second shot with the needed text
-out of frame or covered; these give the questions without an answer. 324 photos are
-`blind_like`. 4 photos are marked `real_user`: [YOUR TEXT: who took them].
+2–5 metres). The protocol also asks for a second shot of about one object in five, with
+the needed text out of frame or covered; such shots give questions without an answer.
+These 324 photos are `blind_like`. The other 4 are `real_user`: a person with low vision
+took them, and they came in with F02's photos (photographer code F02).
 
 Photos were sent as originals, not through a messenger's photo mode, and added to the
 collection with a checksum. Each photo was sorted by hand into one of eight categories.
-Not photographed: close-up faces, children, personal documents, screens with other
-people's data, people in pharmacies and clinics. Both photographers gave written consent
-to publish their photos under CC BY 4.0."""
+The protocol rules out close-up faces, children, personal documents, screens with other
+people's data, and people in pharmacies and clinics. Everyone who took photos gave
+written consent to publish them under CC BY 4.0."""
 
 CARD_ANNOTATION = """\
 One annotator (A01) wrote all questions and answers. Questions come from a fixed list of
@@ -392,7 +393,7 @@ No DOI yet. Until then:
 ```bibtex
 @misc{kozqaras2026,
   title  = {Kozqaras: everyday photos from Kazakhstan taken the way a blind person would},
-  author = {[YOUR TEXT: your name]},
+  author = {Bake24},
   year   = {2026},
   url    = {https://huggingface.co/datasets/Bake24/kozqaras},
   note   = {Release v0}

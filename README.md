@@ -4,8 +4,8 @@ How well do vision-language models read everyday Kazakh text in photos taken the
 blind person takes them? And can a small model that runs offline on a phone close the gap?
 
 Kozqaras v0 is 328 photos from Almaty with 380 questions in Kazakh and Russian: signs,
-price tags, packages, coins, transport, payment screens, accessibility and devices. Every
-photo was taken in one shot without looking at the screen. Each question has the answer
+price tags, packages, coins, transport, payment screens, accessibility and devices. The
+photographers followed a protocol: one shot, no retakes, without looking at the screen. Each question has the answer
 written exactly as it appears in the photo, or no answer when the photo does not show it.
 
 - Dataset: [Bake24/kozqaras](https://huggingface.co/datasets/Bake24/kozqaras) on Hugging Face (CC BY 4.0)
@@ -46,7 +46,7 @@ Kazakh letter accuracy, over-refusal and paired differences:
    [annotation guide](docs/annotation_guide.md). `kab validate` checks every row. A second
    annotator labels 15% of photos (`kab second-pack`, `kab second-agree`).
 4. **Split.** `kab split` freezes train/dev/test by photo group, so photos of one object
-   never end up in two parts. `kab check-leaks` runs before any training.
+   never end up in two parts. `kab check-leaks` is run before any training.
 5. **Runs.** `kab run` sends photos to a model through an adapter and stores every raw
    answer with the exact model ID, provider, prompt version, parameters and seed. It
    shows a plan first and stops above $5 without confirmation.
