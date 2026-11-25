@@ -1,0 +1,285 @@
+{
+  "annotator": "A02",
+  "created_at": "2026-11-25T16:10:18.646663+00:00",
+  "threshold": 0.9,
+  "scoring_version": "m2",
+  "main_sha256": "e5f2396e3a989cd59673c72c094f7e37186880ea9d916dbe8d852454419a4ed6",
+  "second_sha256": "10f3927375a25f73c86c837d2fbc4ecab892c4794efa7748234b177cb927c33a",
+  "sample_images": 50,
+  "pairs": 57,
+  "missing": [],
+  "total": {
+    "n": 57,
+    "agree": 50,
+    "share": 0.8771929824561403,
+    "lo": 0.7675331041107074,
+    "hi": 0.939220169964925,
+    "below_threshold": true
+  },
+  "strict_primary": {
+    "n": 57,
+    "agree": 44,
+    "share": 0.7719298245614035,
+    "lo": 0.6479374119255288,
+    "hi": 0.8615823903150432,
+    "below_threshold": true
+  },
+  "answerable_kappa": 0.5739910313901343,
+  "by_task_type": {
+    "extract_value": {
+      "n": 10,
+      "agree": 9,
+      "share": 0.9,
+      "lo": 0.5958436145024278,
+      "hi": 0.9821242504842788,
+      "below_threshold": false
+    },
+    "identify": {
+      "n": 11,
+      "agree": 6,
+      "share": 0.5454545454545454,
+      "lo": 0.28008775568998817,
+      "hi": 0.7872904245601196,
+      "below_threshold": true
+    },
+    "read_text": {
+      "n": 28,
+      "agree": 27,
+      "share": 0.9642857142857143,
+      "lo": 0.8228742388150135,
+      "hi": 0.9936676435024582,
+      "below_threshold": false
+    },
+    "yes_no": {
+      "n": 8,
+      "agree": 8,
+      "share": 1.0,
+      "lo": 0.6755843804891231,
+      "hi": 1.0,
+      "below_threshold": false
+    }
+  },
+  "by_category": {
+    "access": {
+      "n": 8,
+      "agree": 8,
+      "share": 1.0,
+      "lo": 0.6755843804891231,
+      "hi": 1.0,
+      "below_threshold": false
+    },
+    "devices": {
+      "n": 5,
+      "agree": 5,
+      "share": 1.0,
+      "lo": 0.5655085052479191,
+      "hi": 1.0,
+      "below_threshold": false
+    },
+    "money": {
+      "n": 2,
+      "agree": 2,
+      "share": 1.0,
+      "lo": 0.34237195288961925,
+      "hi": 1.0,
+      "below_threshold": false
+    },
+    "packages": {
+      "n": 7,
+      "agree": 2,
+      "share": 0.2857142857142857,
+      "lo": 0.0822171657090155,
+      "hi": 0.6410709098517873,
+      "below_threshold": true
+    },
+    "payment": {
+      "n": 4,
+      "agree": 4,
+      "share": 1.0,
+      "lo": 0.5100999795960008,
+      "hi": 1.0,
+      "below_threshold": false
+    },
+    "prices": {
+      "n": 6,
+      "agree": 5,
+      "share": 0.8333333333333334,
+      "lo": 0.43649056343635395,
+      "hi": 0.9699474141282697,
+      "below_threshold": true
+    },
+    "signs": {
+      "n": 21,
+      "agree": 20,
+      "share": 0.9523809523809523,
+      "lo": 0.7733018341376452,
+      "hi": 0.9915442305280766,
+      "below_threshold": false
+    },
+    "transport": {
+      "n": 4,
+      "agree": 4,
+      "share": 1.0,
+      "lo": 0.5100999795960008,
+      "hi": 1.0,
+      "below_threshold": false
+    }
+  },
+  "reasons": {
+    "answer": 2,
+    "answerable": 5
+  },
+  "target_lang": {
+    "n": 48,
+    "agree": 46,
+    "share": 0.9583333333333334,
+    "lo": 0.8602408885222853,
+    "hi": 0.9884983479210344,
+    "below_threshold": false
+  },
+  "conditions_exact": {
+    "n": 57,
+    "agree": 31,
+    "share": 0.543859649122807,
+    "lo": 0.41590460831272247,
+    "hi": 0.6662760049518861,
+    "below_threshold": true
+  },
+  "disagreements": [
+    {
+      "image_id": "kab_000126",
+      "template_id": "signs.read_latin",
+      "task_type": "read_text",
+      "reason": "answer",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "BARBERSHOP VIDOK"
+        ]
+      },
+      "second": {
+        "answerable": true,
+        "answers": [
+          "VIDOK",
+          "Vidok"
+        ]
+      }
+    },
+    {
+      "image_id": "kab_000154",
+      "template_id": "packages.name",
+      "task_type": "identify",
+      "reason": "answerable",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "BRIMOND",
+          "Brimond",
+          "Mars",
+          "Bounty",
+          "Snickers"
+        ]
+      },
+      "second": {
+        "answerable": false,
+        "answers": []
+      }
+    },
+    {
+      "image_id": "kab_000283",
+      "template_id": "packages.name",
+      "task_type": "identify",
+      "reason": "answerable",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "Only Bio",
+          "café mimi",
+          "Dr.Kang",
+          "FarmStay",
+          "EpilProfi"
+        ]
+      },
+      "second": {
+        "answerable": false,
+        "answers": []
+      }
+    },
+    {
+      "image_id": "kab_000284",
+      "template_id": "packages.name",
+      "task_type": "identify",
+      "reason": "answerable",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "LUXVISAGE",
+          "Luxvisage",
+          "BELOR DESIGN",
+          "Belor Design"
+        ]
+      },
+      "second": {
+        "answerable": false,
+        "answers": []
+      }
+    },
+    {
+      "image_id": "kab_000311",
+      "template_id": "packages.name",
+      "task_type": "identify",
+      "reason": "answer",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "IN JOY",
+          "InJoy"
+        ]
+      },
+      "second": {
+        "answerable": true,
+        "answers": [
+          "ӨМІРДІҢ ТӘТТІ ЖАҒЫ"
+        ]
+      }
+    },
+    {
+      "image_id": "kab_000391",
+      "template_id": "prices.price",
+      "task_type": "extract_value",
+      "reason": "answerable",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "1199",
+          "1299",
+          "999",
+          "1699",
+          "699"
+        ]
+      },
+      "second": {
+        "answerable": false,
+        "answers": []
+      }
+    },
+    {
+      "image_id": "kab_000401",
+      "template_id": "packages.name",
+      "task_type": "identify",
+      "reason": "answerable",
+      "main": {
+        "answerable": true,
+        "answers": [
+          "КАЗАХСТАН",
+          "Казахстан",
+          "ALMATY"
+        ]
+      },
+      "second": {
+        "answerable": false,
+        "answers": []
+      }
+    }
+  ]
+}
