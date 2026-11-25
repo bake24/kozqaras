@@ -143,3 +143,9 @@ Did: wrote the split and the leak check. Groups, not photos, go to test 60%, tra
 Decided and why: the dry run caught kab_000184. A blind user took it, but it was in the pilot I tuned the prompt on, so it can't be in test. I put it in train and wrote the decision down in the code; 3 of the 4 blind-user photos stay in test. Running the split again only adds new groups, so tomorrow's photos can join without moving anything.
 Numbers: version s1, 298 groups: test 178, train 93, dev 27 (187, 114 and 27 photos). Test has 51 Kazakh and 47 Russian text rows. No leaks. sha256 7ffe87b170dce0024cf2a73c155f74bd711f7a20f48fea97cb8de683f9df2621.
 Next: after the cloud run, the main table on the test part only. New photos: annotate, then kab split again.
+
+## 2026-11-25 · All four v0 models on the test part
+Did: ran GPT-6.2 sol and Gemini 4 carbon on all 380 annotation rows with the frozen p2, scored all four models and built the main table on the test part only. Picked 50 random test errors from the best model and from the best small one for the error analysis, and built an offline package for the second annotator.
+Decided and why: the table only uses test photos, so nothing it reports was used to tune the prompt or the scoring rules. The error page hides which model gave the answer, so the error type doesn't depend on the name. The second annotator works remotely, so they get blurred copies and a page that runs without internet, and never see the first answers.
+Numbers: test, 376 rows per model: sol 85% [78, 90], gemini 77% [71, 84], Qwen3-VL-4B 55% [48, 61], Qolda 38% [31, 45]; every pair differs at p < 0.001. Cost: sol $6.68, gemini $3.17. About $1.10 of the gemini cost was a duplicate run: the previous session's run was still alive when I resumed it.
+Next: label the 97 errors by type, get the second annotation back, top up tomorrow's photos with kab split.

@@ -1,0 +1,40 @@
+{
+  "prompt_version": "p2",
+  "split": "test",
+  "models": {
+    "gpt-6.2-sol": {
+      "sampled": 47,
+      "labeled": 0,
+      "by_type": {
+        "kazakh_letter": 0,
+        "wrong_language": 0,
+        "hallucination": 0,
+        "wrong_number": 0,
+        "refusal_readable": 0,
+        "wrong_text": 0,
+        "partial": 0,
+        "format": 0,
+        "annotation": 0,
+        "other": 0
+      },
+      "by_target_lang": {}
+    },
+    "qwen3-vl-4b-q8": {
+      "sampled": 50,
+      "labeled": 0,
+      "by_type": {
+        "kazakh_letter": 0,
+        "wrong_language": 0,
+        "hallucination": 0,
+        "wrong_number": 0,
+        "refusal_readable": 0,
+        "wrong_text": 0,
+        "partial": 0,
+        "format": 0,
+        "annotation": 0,
+        "other": 0
+      },
+      "by_target_lang": {}
+    }
+  }
+}
