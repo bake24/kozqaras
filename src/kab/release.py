@@ -393,7 +393,7 @@ No DOI yet. Until then:
 ```bibtex
 @misc{kozqaras2026,
   title  = {Kozqaras: everyday photos from Kazakhstan taken the way a blind person would},
-  author = {Bake24},
+  author = {Duisenbekov, Bakdaulet},
   year   = {2026},
   url    = {https://huggingface.co/datasets/Bake24/kozqaras},
   note   = {Release v0}

@@ -8,6 +8,7 @@ price tags, packages, coins, transport, payment screens, accessibility and devic
 photographers followed a protocol: one shot, no retakes, without looking at the screen. Each question has the answer
 written exactly as it appears in the photo, or no answer when the photo does not show it.
 
+- Paper: [docs/report/paper/main.pdf](docs/report/paper/main.pdf) (source: `main.tex`, builds with pdflatex)
 - Dataset: [Bake24/kozqaras](https://huggingface.co/datasets/Bake24/kozqaras) on Hugging Face (CC BY 4.0)
 - Results: [results/leaderboard.md](results/leaderboard.md)
 - Reproduce every number without calling a model: [docs/reproduce.md](docs/reproduce.md)

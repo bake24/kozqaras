@@ -1,0 +1,477 @@
+% Kozqaras v0. Compile with pdflatex (run twice for references).
+% Every number comes from results/ and data/release/v0 (see Section 8 for hashes).
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T2A,T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[russian,english]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[square]{natbib}
+
+% Cyrillic text (Kazakh or Russian) inside English sentences.
+\newcommand{\kz}[1]{\foreignlanguage{russian}{#1}}
+\hyphenation{split Dhar}
+
+\title{Kozqaras: Reading Everyday Kazakh Text\\in Photos Taken the Way a Blind Person Would}
+\author{Bakdaulet Duisenbekov\\\href{mailto:duisenbekov07@gmail.com}{\texttt{duisenbekov07@gmail.com}}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Blind and low-vision people increasingly use vision-language models to read signs, price
+tags and payment screens. In Kazakhstan this text is in Kazakh and Russian, and photos taken
+without looking at the screen are often tilted, blurred or cropped. We release Kozqaras v0,
+a benchmark of 328 everyday photos from Almaty with 380 questions. The photos were taken
+following a protocol that imitates how a blind person shoots: one shot, no retakes, no
+looking at the screen. Each question is asked in Kazakh and in Russian, answers are written
+exactly as they appear in the photo, and 38 questions have no answer in the photo. On the
+test split, GPT-6.2 sol answers 85\% [79, 90] of answerable questions correctly, Gemini 4
+carbon 78\% [72, 84], the open Qwen3-VL-4B 55\% [49, 62] and the Kazakh model Qolda (4B)
+39\% [32, 46]. The small models answer 84--92\% of questions that have no answer in the photo,
+and Qwen3-VL-4B is 13 points [7, 19] less accurate when the same question is asked in Kazakh
+instead of Russian. Data, raw model answers and code are public, and every number in this
+paper can be recomputed without calling a model.
+\end{abstract}
+
+\section{Introduction}
+
+Apps that describe photos are now part of everyday life for many blind people. A user points
+the phone at a sign or a payment terminal and asks what it says. Two things make this hard in
+Kazakhstan. First, the text is in two languages. Kazakh uses Cyrillic with nine extra letters
+(\kz{ә ғ қ ң ө ұ ү һ і}), and a model that reads \kz{қ} as \kz{к} produces a different word.
+Second, the photos are poor: a person who cannot see the screen does not frame the shot, and
+the text is often tilted, blurred, far away or partly out of frame. Sometimes the answer is not
+in the photo at all, and the right response is to say so.
+
+Existing benchmarks cover one side of this at a time. VizWiz~\citep{gurari2018vizwiz} contains
+real questions from blind users, in English. Kazakh benchmarks such as OCRBench-Kazakh
+\citep{issai2025ocrbenchkk} and KazakhOCR~\citep{gagnier2026kazakhocr} test reading Kazakh text,
+but not in photos taken without looking at the screen. We are not aware of a benchmark that asks
+everyday questions about Kazakh and Russian text in photos taken the way a blind person takes
+them.
+
+Kozqaras (from \kz{көзқарас}, ``view'') is a first step. Our contributions:
+\begin{itemize}
+  \item A dataset of 328 photos from Almaty with 380 questions over eight everyday categories,
+  each question asked in Kazakh and Russian, with a frozen train/validation/test split by
+  photo group (Section~\ref{sec:data}).
+  \item An evaluation of two cloud models and two small open models that can run offline, with
+  95\% intervals from a bootstrap over photo groups and paired comparisons
+  (Sections~\ref{sec:setup}--\ref{sec:results}).
+  \item An analysis of 97 errors by type, with attention to the errors that matter for a blind
+  user (Section~\ref{sec:errors}).
+  \item A pipeline where every raw answer is stored and every score can be recomputed for free
+  (Section~\ref{sec:repro}).
+\end{itemize}
+
+\section{Related work}
+
+\paragraph{Visual assistance for blind users.} VizWiz~\citep{gurari2018vizwiz} collected
+photos and spoken questions from blind people and showed how often their photos are blurred,
+badly framed or do not contain the answer. \citet{karamolegkou2025evaluating} evaluate
+multimodal language models as visual assistants for visually impaired users. Both work with
+English.
+
+\paragraph{Reading text in images.} TextVQA~\citep{singh2019textvqa} and
+ST-VQA~\citep{biten2019stvqa} established questions that require reading scene text. Their
+images come from general photo collections, not from blind users.
+
+\paragraph{Kazakh.} Qolda~\citep{arystanbekov2026qolda} is a 4B vision-language model for
+Kazakh, built on InternVL3.5 and Qwen3. OCRBench-Kazakh~\citep{issai2025ocrbenchkk} has 441
+question-answer pairs on 370 images (printed text, handwriting, charts).
+KazakhOCR~\citep{gagnier2026kazakhocr} is a synthetic OCR benchmark with 7,219 images. Our
+benchmark differs in the photos (everyday objects shot without looking), in the questions
+(what a blind user would ask, including questions with no answer) and in using both languages
+of the country for the same question.
+
+\section{Dataset}
+\label{sec:data}
+
+\subsection{Collection}
+
+Two sighted photographers took 324 photos in Almaty, almost all in November 2026. All 328
+photos were taken on two iPhones (iPhone 16 Pro, 174 photos; iPhone 17 Pro Max, 154). The
+photographers followed a short protocol:
+point the phone roughly at the object without looking at the screen, one shot with no
+retakes, one hand, light as it is, three distances (in hand, arm's length, 2--5 metres). The
+protocol also asks for a second shot of about one object in five with the needed text out of
+frame, which gives questions without an answer. The protocol rules out close-up faces,
+children, personal documents and screens with other people's data. We call these photos
+\texttt{blind\_like}. Four more photos (\texttt{real\_user}) were taken by a person with low
+vision. Photos were sent as originals and added with a checksum; each was sorted by hand into
+one of eight categories (Table~\ref{tab:categories}). All photographers, including the
+participant with low vision, gave written consent to publish their photographs under CC BY 4.0.
+
+\subsection{Privacy}
+
+Every photo was re-encoded without EXIF, XMP or GPS metadata. Faces were detected with
+YuNet~\citep{wu2023yunet} at three scales and licence plates with a YOLOv9-based
+detector~\citep{wang2024yolov9}, and all detections were blurred. One person then checked every
+photo by hand, and before release a second person reviewed all 328 published photos again.
+
+\subsection{Questions and answers}
+
+Questions come from a fixed list of templates with fixed wording in Kazakh, Russian and
+English; 26 templates are used in v0. Each photo gets one question. A photo with the same sign
+in both languages gets two (read the Kazakh text, read the Russian text), which gives 380
+questions for 328 photos. By task type there are 163 \emph{read text}, 76 \emph{identify}
+(for example a product name or device brand), 53 \emph{extract value} (a price, amount or route
+number), 50 \emph{yes/no} (for example, are there steps) and 38 \emph{unanswerable} questions.
+
+An answer is written exactly as in the photo, in its language and letters. Other acceptable
+readings are listed as variants. For package names, prices, item names and device brands,
+every fitting readable answer in the photo is an accepted variant; for \emph{read text}
+questions only text of the same size as the largest one is. Each answer records the language
+of the expected text (Table~\ref{tab:langs}). A validator checks every row before it is saved,
+including Latin letters used in place of Kazakh ones.
+
+\subsection{Annotation agreement}
+
+One annotator (A01) wrote all answers. A second annotator (A02) annotated a random 15\%
+sample (50 photos, 57 questions) without seeing A01's answers. Two annotations agree when both
+make the same answerable decision and share at least one answer after normalization
+(Section~\ref{sec:setup}). In the first round 50 of 57 agreed, 88\% [77, 94] (Wilson interval,
+\citealp{wilson1927probable}), with Cohen's kappa~\citep{cohen1960coefficient} of 0.57 on the
+answerable decision. Five of the seven disagreements were package photos showing several
+fitting names. We then added the variant rule above, A01 re-checked 108 questions under it,
+and A02 re-annotated the sample: 56 of 57 agreed, 98\% [91, 100], kappa 1.00. The second round
+is not independent of the rule change, so we report both. Capture conditions (blur, glare,
+tilt and so on) agreed exactly on only 53\% of questions and are not used in this paper.
+
+\subsection{Split}
+
+Photos of the same object share a \texttt{group\_id}, and a group never crosses splits. The
+split is stratified by category and by the language of the text, with 60\% of groups in test,
+30\% in train and 10\% in validation. It is drawn at random within these strata, does not
+depend on model answers, and was frozen before the main results were computed. The 30 pilot photos used to write the prompt are in train. The test split has 187 photos
+and 215 questions, of which 190 are answerable and 25 are not.
+
+\begin{table}[t]
+\centering
+\caption{Photos by category and split.}
+\label{tab:categories}
+\begin{tabular}{lrrrr}
+\toprule
+Category & Train & Validation & Test & Total \\
+\midrule
+Signs & 29 & 10 & 59 & 98 \\
+Accessibility (steps, crossings, tactile paving) & 19 & 4 & 27 & 50 \\
+Packages & 14 & 4 & 26 & 44 \\
+Prices & 12 & 3 & 24 & 39 \\
+Devices & 13 & 2 & 18 & 33 \\
+Payment screens & 10 & 2 & 14 & 26 \\
+Transport & 10 & 2 & 10 & 22 \\
+Money (coins, sums) & 7 & 0 & 9 & 16 \\
+\midrule
+Total & 114 & 27 & 187 & 328 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Questions by language of the expected answer. \emph{cyr}: Cyrillic text identical in
+Kazakh and Russian; \emph{none}: yes/no question about the scene.}
+\label{tab:langs}
+\begin{tabular}{lrrrr}
+\toprule
+Expected answer & Train & Validation & Test & Total \\
+\midrule
+Kazakh text & 26 & 8 & 51 & 85 \\
+Russian text & 28 & 10 & 47 & 85 \\
+Number & 28 & 6 & 45 & 79 \\
+Latin script & 26 & 6 & 36 & 68 \\
+None (yes/no) & 21 & 4 & 32 & 57 \\
+Cyrillic, both languages & 2 & 0 & 4 & 6 \\
+\midrule
+Total & 131 & 34 & 215 & 380 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Evaluation setup}
+\label{sec:setup}
+
+\paragraph{Models.} We evaluate two cloud models and two small open models
+(Table~\ref{tab:models}). The cloud models were called through OpenRouter with a pinned
+provider, no fallbacks and no data retention. The open models ran locally in
+llama.cpp~\citep{llamacpp} with Q8\_0 GGUF weights at a pinned revision. Photos were resized
+to at most 2048 pixels on the long side, the same for every model.
+
+\begin{table}[t]
+\centering
+\caption{Models. Exact IDs and parameters are in \texttt{configs/models.yaml}.}
+\label{tab:models}
+\small
+\begin{tabularx}{\linewidth}{lXl}
+\toprule
+Model & Exact ID & Run \\
+\midrule
+GPT-6.2 sol & \texttt{openai/gpt-6.2-sol} & API (Azure), reasoning low \\
+Gemini 4 carbon & \texttt{google/gemini-4-carbon} & API (Vertex), reasoning low \\
+Qwen3-VL-4B & \texttt{Qwen/Qwen3-VL-4B-Instruct-GGUF@1cd86af}, Q8\_0 & local, llama.cpp \\
+Qolda 4B & \texttt{issai/Qolda\_GGUF@d59a178}, Q8\_0 & local, llama.cpp \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Prompt.} Each question is sent with a system prompt in the same language (prompt
+version \texttt{p2}). It asks for one short answer, the text exactly as in the photo without
+translation, one answer if several fit (the largest or main one), numbers as digits, only
+yes/no for yes/no questions, and a fixed phrase when the answer cannot be determined. The
+prompt was written on the 30 pilot photos (all in train) and frozen before the test run.
+Temperature was 0 where the model accepts it (GPT-6.2 sol does not).
+
+\paragraph{Scoring.} An answer is correct if, after normalization, it equals one of the
+accepted answers. Normalization applies Unicode NFC, lower case, removes the tenge sign and
+punctuation, collapses spaces (including inside numbers: ``16 500'' = ``16500''), and removes
+a currency word or a per-unit suffix right after a price. Kazakh letters are never mapped to
+Russian ones: that substitution is one of the errors we measure. A refusal is the fixed
+phrase from the prompt.
+
+\paragraph{Metrics.} \emph{Accuracy} is measured on answerable questions; each is asked in
+both languages, so the test split gives 380 items per model. \emph{Kazakh text} and
+\emph{Russian text} are accuracy where the expected answer is text in that language.
+\emph{Kazakh letters} is the share of Kazakh-specific letters reproduced correctly in
+\emph{read text} answers with Kazakh text. \emph{Hallucination} is the share of
+unanswerable questions the model answered anyway, and \emph{over-refusal} the share of
+answerable questions it refused.
+
+\paragraph{Intervals.} 95\% intervals come from a bootstrap~\citep{efron1993bootstrap} that
+resamples photo groups, 1000 times with seed 0. Differences between two models are paired:
+the same resampled groups for both, with a two-sided $p$ from the bootstrap distribution.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+\centering
+\caption{Test split, prompt \texttt{p2}, 95\% intervals. Hallucination and over-refusal:
+lower is better.}
+\label{tab:main}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Accuracy & Kazakh text & Russian text & Kazakh letters & Halluc. & Over-ref. \\
+\midrule
+GPT-6.2 sol & 85 [79, 90] & 79 [65, 90] & 84 [73, 93] & 75 [57, 89] & 38 [20, 56] & 1 [0, 2] \\
+Gemini 4 carbon & 78 [72, 84] & 73 [59, 86] & 71 [57, 83] & 73 [53, 88] & 30 [13, 50] & 7 [4, 10] \\
+Qwen3-VL-4B & 55 [49, 62] & 36 [24, 49] & 37 [25, 49] & 64 [46, 78] & 84 [70, 96] & 0 [0, 1] \\
+Qolda 4B & 39 [32, 46] & 11 [2, 20] & 23 [12, 34] & 38 [24, 54] & 92 [85, 98] & 1 [0, 3] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:main} shows the main results. GPT-6.2 sol is the most accurate model, 6.6
+points ahead of Gemini 4 carbon [+2.6, +10.6], $p = 0.002$. Both cloud models are far ahead of
+the small open models: GPT-6.2 sol leads Qwen3-VL-4B by 30.0 points [+23.0, +36.4] and Qolda
+by 45.5 [+37.9, +52.8]. Qwen3-VL-4B leads Qolda by 15.5 points [+9.4, +22.1]. All differences
+except the first have $p < 0.001$.
+
+The gap between the cloud and the small models is largest on questions without an answer.
+The small models answered 84\% and 92\% of them, the cloud models 38\% and 30\%. For a blind
+user these are the most dangerous errors, because the answer sounds confident and cannot be
+checked. Over-refusal is low for every model: none of them often says ``cannot be determined''
+when the answer is in the photo.
+
+By the language of the text in the photo, no model shows a clear difference between Kazakh and
+Russian text: for GPT-6.2 sol the difference is $-5$ points [$-18$, $+8$]. The language of the
+\emph{question} behaves differently (Table~\ref{tab:qlang}). For the same answerable questions,
+Qwen3-VL-4B is right on 48\% when asked in Kazakh and on 62\% when asked in Russian, a paired
+difference of $-13.2$ points [$-19.5$, $-6.7$]. The other three models show no such gap,
+including Qolda, which was trained for Kazakh. Qolda is weak in both languages instead: it reads
+Kazakh text correctly in 11\% [2, 20] of cases.
+
+\begin{table}[t]
+\centering
+\caption{Accuracy on the same 190 answerable test questions asked in Kazakh and in Russian,
+and the paired difference (Kazakh $-$ Russian) in points with a 95\% interval.}
+\label{tab:qlang}
+\begin{tabular}{lccc}
+\toprule
+Model & Asked in Kazakh & Asked in Russian & Difference \\
+\midrule
+GPT-6.2 sol & 84\% & 86\% & $-1.6$ [$-4.8$, $+1.6$] \\
+Gemini 4 carbon & 78\% & 78\% & $0.0$ [$-4.2$, $+4.1$] \\
+Qwen3-VL-4B & 48\% & 62\% & $-13.2$ [$-19.5$, $-6.7$] \\
+Qolda 4B & 38\% & 41\% & $-3.2$ [$-8.0$, $+1.1$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Error analysis}
+\label{sec:errors}
+
+We labeled errors of GPT-6.2 sol (all 47 test errors) and Qwen3-VL-4B (a random sample of 50
+of its 130 test errors, seed 0) by type. The labeling page hid the model name and mixed the
+two models. A01 labeled all items, and A02 reviewed the labels and changed 8 of 97. An error
+can have more than one type (Table~\ref{tab:errors}).
+
+\begin{table}[t]
+\centering
+\caption{Error types among labeled test errors.}
+\label{tab:errors}
+\small
+\begin{tabularx}{\linewidth}{Xrr}
+\toprule
+Type & GPT-6.2 sol & Qwen3-VL-4B \\
+ & (all 47) & (50 of 130) \\
+\midrule
+Wrong text: real text, but not the text asked about & 12 & 12 \\
+Hallucination: no support in the image & 9 & 9 \\
+Partial: extra or missing text & 8 & 11 \\
+Format: right content, does not match after normalization & 7 & 4 \\
+Annotation: the reference answer looks wrong & 6 & 1 \\
+Wrong language & 2 & 3 \\
+Wrong number & 1 & 3 \\
+Refusal on readable text & 1 & 0 \\
+Kazakh letter replaced by a Russian one & 0 & 4 \\
+Other & 2 & 9 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The strong model reads letters well but often reads the wrong thing. 12 of its 47 errors are
+real text from the photo that does not answer the question, such as a terminal ID given as the
+amount to pay. None of its errors is a Kazakh letter swap. The small model makes the same kinds
+of errors and adds some of its own: Kazakh letters replaced by Russian ones (4 of 50, 8\%
+[3, 19]; for example \kz{ДҮЙСЕНБІ} $\to$ \kz{ДУЙСЕНБІ}), translation instead of reading
+(\kz{МОСКВА} $\to$ \kz{МӘСКЕУ}), and answers that make no sense. Letter swaps are rare even
+for the small model; most of its extra errors are of the same kinds as the strong model's.
+32 of its 50 sampled errors (64\% [50, 76]) are on questions asked in Kazakh, which agrees with
+Table~\ref{tab:qlang}.
+
+For a blind user, errors with money and confident answers to unanswerable questions matter
+most: a wrong amount on a payment screen, a misread price (25\,990 $\to$ 26\,990), a coin value
+that is not written on the coin. Format errors are the least harmful, since the user still
+gets the right price. The v0 test split has no questions about medicine, so we cannot say
+anything about it.
+
+Seven labeled errors point to a possible problem in the reference answer. One of them, and
+one more photo found during labeling, changed later, when A01 re-checked 108 questions under
+the variant rule: a brand was added as a variant and a misread label was corrected. Both
+changes follow from the photo, but A01 had seen model answers by then. The other reference
+answers were not changed.
+
+\section{Limitations and ethics}
+
+\begin{itemize}
+  \item \textbf{Who took the photos.} 324 of 328 photos were taken by sighted people imitating
+  how a blind person shoots. This is not the same as photos taken by blind users, and we do not
+  know how large the difference is. Four photos were taken by a person with low vision.
+  \item \textbf{Coverage.} One city, two phones of one brand, eight categories and templates
+  chosen by us, not by blind users.
+  \item \textbf{Size.} On 380 test items a model's accuracy has an interval of about $\pm$6
+  points; subgroups such as Kazakh text have much wider ones.
+  \item \textbf{Annotation.} One main annotator. The second round of agreement came after a
+  rule change. Exact match counts some correct answers in an unusual format as wrong.
+  \item \textbf{Cloud models} can change behind the same model ID. The answers behind this
+  paper are stored in the repository.
+  \item \textbf{Analysis after the fact.} The question-language comparison
+  (Table~\ref{tab:qlang}) was computed after the main table, with the same bootstrap.
+\end{itemize}
+
+Faces and licence plates are blurred and the photos were checked by two people. Anyone can ask
+for a photo to be removed. The dataset must not be used to identify people, places or
+vehicles, to train on the test split, or as evidence that a model is safe to use for money or
+medicine without a human check.
+
+\section{Reproducibility}
+\label{sec:repro}
+\sloppy
+
+The dataset is at \url{https://huggingface.co/datasets/Bake24/kozqaras} (CC BY 4.0) and the
+code, configurations and every raw model answer at \url{https://github.com/bake24/kozqaras}
+(MIT). The release restores the annotations (sha256 \texttt{5ad4da29\ldots}) and the frozen
+split (\texttt{7ffe87b1\ldots}) byte for byte. Three commands (\texttt{kab score},
+\texttt{kab stats}, \texttt{kab leaderboard}) recompute every score, interval and comparison in
+Tables~\ref{tab:main} and~\ref{tab:qlang} and the text from the stored answers without
+calling a model. Each normalization
+rule has a test. Running both cloud models on the full dataset in both languages cost under
+\$10.
+
+\section*{Acknowledgments}
+
+I thank Asel Duisenbek and Danyal Duisenbek for helping collect photographs in Almaty,
+Kazakhstan, and the second annotator for independently annotating a subset of the data. I
+designed the study and conducted the analysis. I used Claude Code to assist with programming and
+Claude (Anthropic) to prepare the initial manuscript draft from my project files. I reviewed
+and edited both the code and the manuscript and take responsibility for the final work.
+
+\begin{thebibliography}{13}
+\providecommand{\doi}[1]{\url{https://doi.org/#1}}
+
+\bibitem[Arystanbekov et~al.(2026)]{arystanbekov2026qolda}
+B.~Arystanbekov, A.~Nurimanov, A.~Maxutov, V.~Albrekht, A.~Kuzdeuov, and H.~A. Varol. (2026).
+Qolda: A small vision--language model for the Kazakh language. \emph{IEEE Access}, 14,
+46392--46414. \url{https://doi.org/10.1109/ACCESS.2026.3676919}.
+
+\bibitem[Biten et~al.(2019)]{biten2019stvqa}
+A.~F. Biten, R.~Tito, A.~Mafla, L.~Gomez, M.~Rusi{\~n}ol, E.~Valveny, C.~V. Jawahar, and
+D.~Karatzas. (2019). Scene text visual question answering. \emph{ICCV}, 4291--4301.
+\url{https://doi.org/10.1109/ICCV.2019.00439}.
+
+\bibitem[Cohen(1960)]{cohen1960coefficient}
+J.~Cohen. (1960). A coefficient of agreement for nominal scales. \emph{Educational and
+Psychological Measurement}, 20(1), 37--46. \url{https://doi.org/10.1177/001316446002000104}.
+
+\bibitem[Efron and Tibshirani(1993)]{efron1993bootstrap}
+B.~Efron and R.~J. Tibshirani. (1993). \emph{An Introduction to the Bootstrap}. Chapman \&
+Hall. \href{https://search.worldcat.org/title/An-introduction-to-the-bootstrap/oclc/481704221}{WorldCat
+record}.
+
+\bibitem[Gagnier et~al.(2026)]{gagnier2026kazakhocr}
+H.~Gagnier, S.~Gagnier, and A.~Kirubakaran. (2026). KazakhOCR: A synthetic benchmark for
+evaluating multimodal models in low-resource Kazakh script OCR. \emph{Proceedings of the 2nd
+Workshop on NLP for Languages Using Arabic Script}, 60--65. \url{https://doi.org/10.18653/v1/2026.abjadnlp-1.8}.
+
+\bibitem[Gerganov and contributors(n.d.)]{llamacpp}
+G.~Gerganov and contributors. (n.d.). \emph{llama.cpp}. GitHub repository. Accessed November
+25, 2026. \url{https://github.com/ggml-org/llama.cpp}.
+
+\bibitem[Gurari et~al.(2018)]{gurari2018vizwiz}
+D.~Gurari, Q.~Li, A.~J. Stangl, A.~Guo, C.~Lin, K.~Grauman, J.~Luo, and J.~P. Bigham. (2018).
+VizWiz grand challenge: Answering visual questions from blind people. \emph{CVPR}, 3608--3617.
+\url{https://doi.org/10.1109/CVPR.2018.00380}.
+
+\bibitem[ISSAI(2025)]{issai2025ocrbenchkk}
+ISSAI. (2025). \emph{OCRBench-Kazakh}. Hugging Face dataset. Accessed November 25, 2026.
+\url{https://huggingface.co/datasets/issai/OCRBench-Kazakh}.
+
+\bibitem[Karamolegkou et~al.(2025)]{karamolegkou2025evaluating}
+A.~Karamolegkou, M.~Nikandrou, G.~Pantazopoulos, D.~Sanchez Villegas, P.~Rust, R.~Dhar,
+D.~Hershcovich, and A.~S{\o}gaard. (2025). Evaluating multimodal language models as visual
+assistants for visually impaired users. \emph{Proceedings of the 63rd Annual Meeting of the
+Association for Computational Linguistics (Volume 1: Long Papers)}, 25949--25982.
+\url{https://doi.org/10.18653/v1/2025.acl-long.1260}.
+
+\bibitem[Singh et~al.(2019)]{singh2019textvqa}
+A.~Singh, V.~Natarajan, M.~Shah, Y.~Jiang, X.~Chen, D.~Batra, D.~Parikh, and M.~Rohrbach.
+(2019). Towards VQA models that can read. \emph{CVPR}, 8317--8326.
+\url{https://doi.org/10.1109/CVPR.2019.00851}.
+
+\bibitem[Wang et~al.(2024)]{wang2024yolov9}
+C.-Y. Wang, I.-H. Yeh, and H.-Y.~M. Liao. (2024). YOLOv9: Learning what you want to learn using
+programmable gradient information. \emph{Computer Vision -- ECCV 2024}, Part XXXI, 1--21.
+\url{https://doi.org/10.1007/978-3-031-72751-1_1}.
+
+\bibitem[Wilson(1927)]{wilson1927probable}
+E.~B. Wilson. (1927). Probable inference, the law of succession, and statistical inference.
+\emph{Journal of the American Statistical Association}, 22(158), 209--212.
+\url{https://doi.org/10.1080/01621459.1927.10502953}.
+
+\bibitem[Wu et~al.(2023)]{wu2023yunet}
+W.~Wu, H.~Peng, and S.~Yu. (2023). YuNet: A tiny millisecond-level face detector.
+\emph{Machine Intelligence Research}, 20(5), 656--665. \url{https://doi.org/10.1007/s11633-023-1423-y}.
+
+\end{thebibliography}
+
+\end{document}
