@@ -64,6 +64,9 @@ uv run python -m kab leaderboard results/stats/p2_all_test__gpt-6.2-sol+gemini-4
 
 The bootstrap resamples photo groups (`group_id`), 1000 times with seed 0, so the
 intervals are identical on every run. Only `created_at` in the stats file changes.
+The same command also prints accuracy by the language of the question: the same answerable
+questions asked in Kazakh and in Russian, with the paired difference (`question_lang_accuracy`
+in the stats file).
 
 ## 4. Tests
 

@@ -15,6 +15,9 @@
 - разрыв kk−ru считается внутри каждой бутстреп-выборки, поэтому у него свой интервал;
 - парное сравнение: одни и те же ключи у обеих моделей, разница долей в каждой
   выборке; p — двусторонний: 2·min(доля выборок с разницей ≤ 0, с разницей ≥ 0), не больше 1;
+- язык вопроса (таблица 5 статьи): у одной модели пары строк с одним (image_id, template_id),
+  заданные на kk и на ru; в пару идут только вопросы, где метрика определена на обоих языках
+  (для точности — вопросы с ответом); разница kk−ru — тот же парный бутстреп по group_id;
 - генератор numpy PCG64 с заданным сидом: повторный запуск даёт те же интервалы.
 """
 
@@ -25,7 +28,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from kab.schemas import ScoreRecord, TargetLang
+from kab.schemas import QuestionLang, ScoreRecord, TargetLang
 
 N_BOOT = 1000
 ALPHA = 0.05
@@ -264,4 +267,45 @@ def compare(
         [metric(rb[k])[0] / metric(rb[k])[1] for k in keys],
         [ra[k].group_id for k in keys],
         **kw,
+    )
+
+
+@dataclass(frozen=True)
+class QuestionLangGap:
+    """Одни и те же вопросы одной модели, заданные на казахском и на русском.
+
+    kk и ru — доли на общих парах, diff — парная разница kk−ru (None, если пар нет).
+    """
+
+    model_key: str
+    kk: Estimate
+    ru: Estimate
+    diff: Paired | None
+
+
+def question_lang_gap(
+    model_key: str, records: Sequence[ScoreRecord], metric: Metric = accuracy, **kw: int
+) -> QuestionLangGap:
+    """Разница kk−ru по языку вопроса на парах (image_id, template_id) с обоими языками."""
+    by_lang: dict[QuestionLang, dict[tuple[str, str], ScoreRecord]] = {
+        QuestionLang.KK: {},
+        QuestionLang.RU: {},
+    }
+    for r in records:
+        if metric(r)[1] > 0:
+            by_lang[r.question_lang][(r.image_id, r.template_id)] = r
+    kk, ru = by_lang[QuestionLang.KK], by_lang[QuestionLang.RU]
+    keys = sorted(kk.keys() & ru.keys())
+    if not keys:
+        empty = Estimate(None, None, None, 0)
+        return QuestionLangGap(model_key, empty, empty, None)
+    groups = [kk[k].group_id for k in keys]
+    if any(kk[k].group_id != ru[k].group_id for k in keys):
+        raise ValueError("У одного вопроса на kk и ru разные group_id: оценки с разной разметки")
+    m_kk, m_ru = [metric(kk[k]) for k in keys], [metric(ru[k]) for k in keys]
+    return QuestionLangGap(
+        model_key=model_key,
+        kk=bootstrap_ratio([m[0] for m in m_kk], [m[1] for m in m_kk], groups, **kw),
+        ru=bootstrap_ratio([m[0] for m in m_ru], [m[1] for m in m_ru], groups, **kw),
+        diff=paired_bootstrap([n / d for n, d in m_kk], [n / d for n, d in m_ru], groups, **kw),
     )

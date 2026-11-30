@@ -669,6 +669,28 @@ def stats_cmd(
             typer.echo(
                 f"{a} − {b}: {p.diff:+.0%} [{p.lo:+.0%}, {p.hi:+.0%}], p = {p.p:.3f}, строк {p.n}"
             )
+    qlang = []
+    if question_lang == "all":
+        typer.echo("Язык вопроса, одни и те же вопросы с ответом (kk − ru, пункты):")
+        for k, v in data.items():
+            g = stats.question_lang_gap(k, v, **kw)
+            qlang.append(
+                {
+                    "model_key": k,
+                    "kk": g.kk.__dict__,
+                    "ru": g.ru.__dict__,
+                    "diff": g.diff.__dict__ if g.diff else None,
+                }
+            )
+            if g.diff is None:
+                typer.echo(f"  {k}: нет вопросов на обоих языках")
+                continue
+            d = g.diff
+            typer.echo(
+                f"  {k}: kk {g.kk.text()}, ru {g.ru.text()}, "
+                f"разница {d.diff * 100:+.1f} [{d.lo * 100:+.1f}, {d.hi * 100:+.1f}], "
+                f"p = {d.p:.3f}, пар {d.n}"
+            )
     (annotations_sha, scoring_version) = versions.pop()
     out = paths.stats_file(prompt, question_lang, list(models), paths.RESULTS, split)
     write_json_atomic(
@@ -694,6 +716,7 @@ def stats_cmd(
                 for r in rows
             ],
             "paired_accuracy": pairs,
+            "question_lang_accuracy": qlang,
         },
     )
     typer.echo(f"Записано: {out}")

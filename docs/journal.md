@@ -166,3 +166,9 @@ Next: upload to the private HF repo, look at it, then make both public.
 1. On 328 everyday photos from Almaty taken the way a blind person takes them, the best cloud model (GPT-6.2 sol) answers 85% [79, 90] of test questions correctly, and the best small open model (Qwen3-VL-4B) 55% [49, 62].
 2. The Kazakh model Qolda (4B) gets 39% [32, 46] and reads Kazakh text correctly in 11% [2, 20] of cases, against 79% [65, 90] for GPT-6.2 sol.
 3. When there is nothing to read in the photo, small models still give an answer 84–92% of the time, and the best cloud model 38% [20, 56]: for a blind user this is the most dangerous error, because there is no way to check it.
+
+## 2026-11-30 · Question-language table in kab stats
+kab stats now prints accuracy on the same answerable questions asked in Kazakh and in Russian, with a paired bootstrap difference over group_id (question_lang_accuracy in the stats file).
+Test, p2: sol −1.6 [−4.8, +1.6], gemini 0.0 [−4.2, +4.1], qwen −13.2 [−19.5, −6.7], qolda −3.2 [−8.0, +1.1]; 190 pairs per model.
+Points match the earlier one-off script; interval bounds moved by 0.1–0.4 points (mistakes 40). The paper's Table 5 and the 4.2 draft now use the kab numbers.
+Tests: 4 new, 410 pass.

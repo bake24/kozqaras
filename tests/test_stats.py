@@ -252,3 +252,57 @@ def test_cli_stats_empty_part_is_an_error(tmp_path: Path, monkeypatch: pytest.Mo
 def test_stats_file_name_includes_part_unless_all() -> None:
     assert paths.stats_file("p2", "all", ["a"]).name == "p2_all__a.json"
     assert paths.stats_file("p2", "kk", ["a", "b"], split="test").name == "p2_kk_test__a+b.json"
+
+
+# ---------------------------------------------------------------- язык вопроса (таблица 5)
+
+KK_ANSWERS = ["Дәріхана", "Дәріхана", "Аптека", "Аптека", "определить невозможно"]
+RU_ANSWERS = ["Дәріхана", "не знаю", "не знаю", "Аптека", "Аптека"]
+
+
+def records_both_langs(model: str = "m") -> list[ScoreRecord]:
+    results = [rec(a.image_id, x, model, "kk") for a, x in zip(ANNS, KK_ANSWERS, strict=True)]
+    results += [rec(a.image_id, x, model, "ru") for a, x in zip(ANNS, RU_ANSWERS, strict=True)]
+    return scoring.score_results(results, ANNS, "0" * 64).records
+
+
+def test_question_lang_gap_pairs_the_same_answerable_questions() -> None:
+    g = stats.question_lang_gap("m", records_both_langs(), n_boot=200)
+    assert g.diff is not None
+    assert g.diff.n == 4  # фото без ответа в пару не идёт: точность на нём не определена
+    assert g.kk.value == pytest.approx(1.0) and g.ru.value == pytest.approx(0.5)
+    assert g.diff.diff == pytest.approx(0.5)
+    assert g.diff.lo <= 0.5 <= g.diff.hi
+
+
+def test_question_lang_gap_drops_question_asked_in_one_language() -> None:
+    recs = [
+        r
+        for r in records_both_langs()
+        if not (r.image_id == "kab_000002" and r.question_lang.value == "ru")
+    ]
+    g = stats.question_lang_gap("m", recs, n_boot=200)
+    assert g.diff is not None and g.diff.n == 3
+    assert g.ru.value == pytest.approx(2 / 3) and g.diff.diff == pytest.approx(1 / 3)
+
+
+def test_question_lang_gap_without_pairs_is_empty() -> None:
+    g = stats.question_lang_gap("a", records("a"), n_boot=50)  # только kk
+    assert g.diff is None and g.kk.value is None and g.ru.text() == "—"
+
+
+def test_cli_stats_writes_question_lang_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_scores(tmp_path, "m", records_both_langs())
+    monkeypatch.setattr(paths, "RESULTS", tmp_path)
+    r = CliRunner().invoke(app, ["stats", "m", "--n-boot", "200"])
+    assert r.exit_code == 0, r.output
+    assert "разница +50.0" in r.output and "пар 4" in r.output
+    out = json.loads((tmp_path / "stats" / "p1_all__m.json").read_text(encoding="utf-8"))
+    (row,) = out["question_lang_accuracy"]
+    assert row["model_key"] == "m" and row["diff"]["diff"] == pytest.approx(0.5)
+    r = CliRunner().invoke(app, ["stats", "m", "--n-boot", "50", "--question-lang", "kk"])
+    assert r.exit_code == 0, r.output
+    out = json.loads((tmp_path / "stats" / "p1_kk__m.json").read_text(encoding="utf-8"))
+    assert out["question_lang_accuracy"] == []  # один язык вопроса: сравнивать нечего
